@@ -87,6 +87,30 @@ class BastionWorld(World):
             wp = _add(origin, rp)
             self.set_block('the_nether', wp[0], wp[1], wp[2], bid)
 
+    def place_housing_wall_base(self, bx, bz, bdeg):
+        wb_rel = _rot((-1, 0, 18), bdeg)
+        wb_deg = (bdeg + 90) % 360
+        origin = (bx + wb_rel[0], 33 + wb_rel[1], bz + wb_rel[2])
+        for lp, bid in (
+            ((2, 4, 5), 'minecraft:chest'),
+            ((3, 4, 5), 'minecraft:chest'),
+            ((14, 13, 5), 'minecraft:blackstone_stairs'),
+            ((14, 14, 6), 'minecraft:blackstone_stairs'),
+            ((5, 4, 11), 'minecraft:cracked_polished_blackstone_bricks'),
+            ((5, 5, 11), 'minecraft:cracked_polished_blackstone_bricks'),
+            ((5, 3, 11), 'minecraft:gold_block'),
+            ((6, 3, 11), 'minecraft:gold_block'),
+            ((6, 3, 12), 'minecraft:gold_block'),
+            ((7, 4, 11), 'minecraft:gold_block'),
+            ((4, 6, 14), 'minecraft:blackstone'),
+            ((4, 6, 15), 'minecraft:blackstone'),
+            ((4, 7, 14), 'minecraft:blackstone'),
+            ((4, 7, 6), 'minecraft:blackstone'),
+            ((4, 8, 6), 'minecraft:blackstone'),
+        ):
+            wp = _add(origin, _rot(lp, wb_deg))
+            self.set_block('the_nether', wp[0], wp[1], wp[2], bid)
+
     def fill_bad_gap(self, bx, bz, bdeg):
         sw_deg = (bdeg + 270) % 360
         for rel in ((-18, -1, 47), (-18, -1, 15)):
@@ -171,6 +195,28 @@ def _expected_side_coords(bx, bz, bdeg):
     return out
 
 
+def _expected_housing_coords(bx, bz, bdeg):
+    wb_rel = _rot((-1, 0, 18), bdeg)
+    wb_deg = (bdeg + 90) % 360
+    orig = _add((bx, 33, bz), wb_rel)
+    spawn_blk = _add(orig, _rot(dbf.HOUSING_SPAWN_LOCAL, wb_deg))
+    edits = {}
+    for p1, p2, bid in dbf.HOUSING_EDITS:
+        xs = range(min(p1[0], p2[0]), max(p1[0], p2[0]) + 1)
+        ys = range(min(p1[1], p2[1]), max(p1[1], p2[1]) + 1)
+        zs = range(min(p1[2], p2[2]), max(p1[2], p2[2]) + 1)
+        for lx in xs:
+            for ly in ys:
+                for lz in zs:
+                    edits[_add(orig, _rot((lx, ly, lz), wb_deg))] = bid
+    return {
+        'origin': orig,
+        'spawn': (spawn_blk[0] + 0.5, spawn_blk[1] + 1.0, spawn_blk[2] + 0.5),
+        'floor': spawn_blk,
+        'edits': edits,
+    }
+
+
 class TestDuosBastionFort(unittest.TestCase):
     def test_command_page_lengths(self):
         cmds = dbf.build_duos_bastion_fort_commands()
@@ -199,12 +245,14 @@ class TestDuosBastionFort(unittest.TestCase):
             (13, 134, -40),
         ])
 
-    def _run_case(self, bastions, forts, stables_specs, version='1.16', async_chunks=False, seed=0):
+    def _run_case(self, bastions, forts, stables_specs=(), housing_specs=(), version='1.16', async_chunks=False, seed=0):
         random.seed(seed)
         w = BastionWorld(bastions=bastions, forts=forts, version=version, async_chunks=async_chunks)
         for bx, bz, bdeg in stables_specs:
             w.place_stables_wall_base(bx, bz, bdeg)
             w.fill_bad_gap(bx, bz, bdeg)
+        for bx, bz, bdeg in housing_specs:
+            w.place_housing_wall_base(bx, bz, bdeg)
         p_lead = Entity('player', 'overworld', 0.0, 64.0, 0.0, name='LeadHost')
         p_wing = Entity('player', 'overworld', 2.0, 64.0, 0.0, name='WingJoiner')
         w.entities.extend([p_lead, p_wing])
@@ -212,6 +260,79 @@ class TestDuosBastionFort(unittest.TestCase):
         w.storage['pk']['I'] = [dbf.build_duos_bastion_fort_commands()]
         w.run_spu()
         return w, p_lead, p_wing
+
+    def test_housing_rot180_matches_reference_world_coordinates(self):
+        info = _expected_housing_coords(0, 0, 180)
+        d = info['floor']
+        self.assertEqual((d[0], d[1] + 95, d[2]), (12, 132, -23))
+        dirt = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:dirt')
+        air = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:air')
+        self.assertEqual(dirt, [
+            (11, 134, -22),
+            (12, 131, -23),
+            (12, 132, -22),
+            (12, 132, -21),
+            (12, 136, -21),
+        ])
+        self.assertEqual(air, [
+            (7, 135, -22),
+            (7, 136, -22),
+            (11, 132, -22),
+            (12, 131, -24),
+            (12, 131, -22),
+            (12, 131, -21),
+            (12, 132, -25),
+            (12, 132, -24),
+            (12, 133, -24),
+            (12, 133, -23),
+            (12, 133, -21),
+            (12, 134, -22),
+            (13, 131, -24),
+            (15, 134, -22),
+            (15, 135, -22),
+            (16, 134, -22),
+        ])
+
+    def test_all_four_housing_rotations_apply_edits_and_spawn(self):
+        cases = [
+            (0, 192, 160, 288, 224),
+            (90, -240, 192, -160, 272),
+            (180, -192, -208, -112, -288),
+            (270, 224, -192, 320, -112),
+        ]
+        for bdeg, bx, bz, fx, fz in cases:
+            with self.subTest(bdeg=bdeg, bx=bx, bz=bz):
+                w, lead, _ = self._run_case(
+                    bastions=[(bx, bz)],
+                    forts=[(fx, fz)],
+                    housing_specs=[(bx, bz, bdeg)],
+                    seed=20 + bdeg,
+                )
+                self.assertEqual(lead.dim, 'the_nether')
+                self.assertEqual(lead.gamemode, 'survival')
+                self.assertEqual(w.structure_loads, [])
+                info = _expected_housing_coords(bx, bz, bdeg)
+                self.assertEqual((lead.x, lead.y, lead.z), info['spawn'])
+                self.assertEqual(w.get_block('the_nether', *info['floor']), 'minecraft:cracked_polished_blackstone_bricks')
+                self.assertEqual(w.get_block('the_nether', info['floor'][0], info['floor'][1] + 1, info['floor'][2]), 'minecraft:air')
+                self.assertEqual(w.get_block('the_nether', info['floor'][0], info['floor'][1] + 2, info['floor'][2]), 'minecraft:air')
+                for pos, expected_bid in info['edits'].items():
+                    self.assertEqual(w.get_block('the_nether', *pos), expected_bid, f'mismatch at {pos}')
+                self.assertEqual([e for e in w.entities if e.alive and e.etype != 'player'], [])
+                self.assertEqual(w.forceloaded['the_nether'], set())
+                self.assertTrue(any('Housing' in m for m in w.messages))
+
+    def test_housing_119_async_chunks(self):
+        bx, bz, bdeg = -208, -176, 90
+        w, lead, _ = self._run_case(
+            bastions=[(bx, bz)],
+            forts=[(bx - 160, bz + 96)],
+            housing_specs=[(bx, bz, bdeg)],
+            version='1.19',
+            async_chunks=True,
+        )
+        info = _expected_housing_coords(bx, bz, bdeg)
+        self.assertEqual((lead.x, lead.y, lead.z), info['spawn'])
 
     def test_all_four_stables_rotations_force_paste_and_spawn(self):
         cases = [
@@ -292,7 +413,7 @@ class TestDuosBastionFort(unittest.TestCase):
         )
         self.assertEqual(w.structure_loads, [])
         self.assertEqual(lead.dim, 'the_nether')
-        self.assertTrue(any('Non-stables' in m for m in w.messages), f'expected non-stables msg, got {w.messages}')
+        self.assertTrue(any('Other bastion' in m for m in w.messages), f'expected unsupported msg, got {w.messages}')
 
     def test_119_async_chunk_loading(self):
         bx, bz, bdeg = -208, 224, 270
