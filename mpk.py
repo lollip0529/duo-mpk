@@ -112,11 +112,17 @@ tag @e[tag=T,nbt={Item:{id:"minecraft:yellow_shulker_box"}},sort=random,limit=1]
 execute as @e[tag=I,nbt={Item:{id:"minecraft:white_shulker_box"}}] \\
     run data modify entity @s Item.tag.BlockEntityTag.Items append value {Slot:-1}
 
-# tag player-specific item containers
-tag @e[tag=I,nbt={Item:{tag:{display:{Name:'{"text":"doogile"}'}}}}] add ID
-tag @e[tag=I,nbt={Item:{tag:{BlockEntityTag:{CustomName:'{"text":"doogile"}'}}}}] add ID
-tag @e[tag=I,nbt={Item:{tag:{display:{Name:'{"text":"bbiddd"}'}}}}] add IB
-tag @e[tag=I,nbt={Item:{tag:{BlockEntityTag:{CustomName:'{"text":"bbiddd"}'}}}}] add IB
+# assign lead (world host / first player) and wing (LAN joiner / second player)
+tag @a remove DL
+tag @a remove DW
+tag @a[sort=arbitrary,limit=1] add DL
+tag @a[tag=!DL,sort=arbitrary,limit=1] add DW
+
+# tag role-specific item containers
+tag @e[tag=I,nbt={Item:{tag:{display:{Name:'{"text":"Lead"}'}}}}] add ID
+tag @e[tag=I,nbt={Item:{tag:{BlockEntityTag:{CustomName:'{"text":"Lead"}'}}}}] add ID
+tag @e[tag=I,nbt={Item:{tag:{display:{Name:'{"text":"Wing"}'}}}}] add IB
+tag @e[tag=I,nbt={Item:{tag:{BlockEntityTag:{CustomName:'{"text":"Wing"}'}}}}] add IB
 
 # save items from item containers
 execute as @e[tag=I,tag=!ID,tag=!IB] \\
@@ -144,8 +150,8 @@ execute unless entity @e[tag=T] run tellraw @p [\\
 
 execute if entity @e[tag=T] unless entity @e[tag=ID] unless entity @e[tag=IB] run clear @p
 execute if data storage pk C[] run clear @p
-execute if entity @e[tag=ID] run clear @a[name=doogile]
-execute if entity @e[tag=IB] run clear @a[name=bbiddd]
+execute if entity @e[tag=ID] run clear @a[tag=DL]
+execute if entity @e[tag=IB] run clear @a[tag=DW]
 kill @e[tag=T]
 
 # create potions from writable books
@@ -183,26 +189,26 @@ data modify storage pk I[0] set from storage pg ~.Z[0]
 
 ---
 
-# give doogile items
+# give lead (world host) items
 execute unless data storage pk CD[] run data remove storage pk I[0][]
-execute unless entity @a[name=doogile] run data remove storage pk I[0][]
-tag @a[name=!doogile,gamemode=!spectator] add GS
+execute unless entity @a[tag=DL] run data remove storage pk I[0][]
+tag @a[tag=!DL,gamemode=!spectator] add GS
 gamemode spectator @a[tag=GS]
-gamemode creative @a[name=doogile]
-tag @a[name=doogile] add G
+gamemode creative @a[tag=DL]
+tag @a[tag=DL] add G
 data modify storage pk C set from storage pk CD
 data modify storage pg _ set from storage pg ~.G
 data modify storage pk I[0] set from storage pg ~.Z[0]
 
 ---
 
-# give bbiddd items
+# give wing (LAN joiner) items
 execute unless data storage pk CB[] run data remove storage pk I[0][]
-execute unless entity @a[name=bbiddd] run data remove storage pk I[0][]
-tag @a[name=!bbiddd,gamemode=!spectator] add GS
+execute unless entity @a[tag=DW] run data remove storage pk I[0][]
+tag @a[tag=!DW,gamemode=!spectator] add GS
 gamemode spectator @a[tag=GS]
-gamemode creative @a[name=bbiddd]
-tag @a[name=bbiddd] add G
+gamemode creative @a[tag=DW]
+tag @a[tag=DW] add G
 data modify storage pk C set from storage pk CB
 data modify storage pg _ set from storage pg ~.G
 data modify storage pk I[0] set from storage pg ~.Z[0]
@@ -313,6 +319,8 @@ data modify storage pk I[0] set from storage pg ~.Z[0]
 # cleanup
 
 kill @e[tag=V]
+tag @a remove DL
+tag @a remove DW
 forceload remove all
 forceload add 0 0
 # reset scores, but leave the scoreboard available for scripts

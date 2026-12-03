@@ -273,6 +273,8 @@ def _locate_list(tag, prefix, d, loc_cmd):
 def build_duos_blind_commands():
     cmds = [
         'tellraw @a [{"text":"[Duos Blind] ","color":"gold","bold":true},{"text":"Searching for a valid blaze spawner (preferring first ring)...","color":"yellow"}]',
+        "execute unless entity @a[tag=DL] run tag @a[sort=arbitrary,limit=1] add DL",
+        "execute unless entity @a[tag=DW] run tag @a[tag=!DL,sort=arbitrary,limit=1] add DW",
         "gamemode creative @a",
         "effect give @a resistance 20 9 true",
         "scoreboard objectives add db dummy",
@@ -597,35 +599,35 @@ def build_duos_blind_commands():
         "execute at @e[tag=DPORT] run fill ~-1 ~ ~-1 ~2 ~3 ~1 air",
         "execute at @e[tag=DPORT] run fill ~-1 ~-1 ~ ~2 ~3 ~ minecraft:obsidian",
         "execute at @e[tag=DPORT] run fill ~ ~ ~ ~1 ~2 ~ air",
-        "execute if score $$found db matches 1 run gamemode creative @a[name=bbiddd]",
-        "execute if score $$found db matches 1 run gamemode creative @a[name=doogile]",
-        "execute if score $$found db matches 1 at @e[tag=DPORT] run tp @a[name=bbiddd] ~.5 ~.063 ~.5",
+        "execute if score $$found db matches 1 run gamemode creative @a[tag=DW]",
+        "execute if score $$found db matches 1 run gamemode creative @a[tag=DL]",
+        "execute if score $$found db matches 1 at @e[tag=DPORT] run tp @a[tag=DW] ~.5 ~.063 ~.5",
         "data merge storage pk {H:1}",
         "scoreboard players set $$wt db 0",
         "data modify storage db J2 set from storage pk I[0]",
         "scoreboard players add $$wt db 1",
-        "execute if score $$found db matches 1 if score $$wt db matches ..40 if entity @a[name=bbiddd] in the_nether unless entity @a[name=bbiddd,x=0,nbt={PortalCooldown:0}] run data merge storage pk {H:1}",
-        "execute if score $$found db matches 1 if score $$wt db matches ..40 if entity @a[name=bbiddd] in the_nether unless entity @a[name=bbiddd,x=0,nbt={PortalCooldown:0}] run data modify storage pk I[0] set from storage db J2",
+        "execute if score $$found db matches 1 if score $$wt db matches ..40 if entity @a[tag=DW] in the_nether unless entity @a[tag=DW,x=0,nbt={PortalCooldown:0}] run data merge storage pk {H:1}",
+        "execute if score $$found db matches 1 if score $$wt db matches ..40 if entity @a[tag=DW] in the_nether unless entity @a[tag=DW,x=0,nbt={PortalCooldown:0}] run data modify storage pk I[0] set from storage db J2",
         "execute if score $$found db matches 1 at @e[tag=DPORT] run setblock ~ ~ ~ fire",
         "scoreboard players set $$wt db 0",
         "data modify storage db J2 set from storage pk I[0]",
         "scoreboard players add $$wt db 1",
-        "execute if score $$found db matches 1 if score $$wt db matches ..100 in the_nether if entity @a[name=bbiddd,x=0] run data merge storage pk {H:1}",
-        "execute if score $$found db matches 1 if score $$wt db matches ..100 in the_nether if entity @a[name=bbiddd,x=0] run data modify storage pk I[0] set from storage db J2",
+        "execute if score $$found db matches 1 if score $$wt db matches ..100 in the_nether if entity @a[tag=DW,x=0] run data merge storage pk {H:1}",
+        "execute if score $$found db matches 1 if score $$wt db matches ..100 in the_nether if entity @a[tag=DW,x=0] run data modify storage pk I[0] set from storage db J2",
         "scoreboard players set $$sb db 0",
-        "execute if score $$found db matches 1 in overworld if entity @a[name=bbiddd,x=0] run scoreboard players set $$sb db 1",
-        "execute if score $$sb db matches 1 at @a[name=bbiddd] run fill ~-16 ~-5 ~-16 ~15 ~10 ~15 air replace nether_portal",
-        "execute if score $$sb db matches 1 at @a[name=bbiddd] run summon armor_stand ~ ~ ~ {Marker:1b,Invisible:1b,Tags:[SP]}",
-        "execute if score $$sb db matches 1 at @a[name=bbiddd] run summon armor_stand ~ ~ ~ {Marker:1b,Invisible:1b,Tags:[SP]}",
+        "execute if score $$found db matches 1 in overworld if entity @a[tag=DW,x=0] run scoreboard players set $$sb db 1",
+        "execute if score $$sb db matches 1 at @a[tag=DW] run fill ~-16 ~-5 ~-16 ~15 ~10 ~15 air replace nether_portal",
+        "execute if score $$sb db matches 1 at @a[tag=DW] run summon armor_stand ~ ~ ~ {Marker:1b,Invisible:1b,Tags:[SP]}",
+        "execute if score $$sb db matches 1 at @a[tag=DW] run summon armor_stand ~ ~ ~ {Marker:1b,Invisible:1b,Tags:[SP]}",
         "execute if score $$sb db matches 1 at @e[tag=SP] run summon armor_stand ~ ~ ~ {Marker:1b,Invisible:1b,Tags:[SP]}",
         "execute if score $$sb db matches 1 at @e[tag=SP] run summon armor_stand ~ ~ ~ {Marker:1b,Invisible:1b,Tags:[SP]}",
         "execute if score $$sb db matches 1 at @e[tag=SP] run summon armor_stand ~ ~ ~ {Marker:1b,Invisible:1b,Tags:[SP]}",
         "execute if score $$sb db matches 1 run data merge storage pk {H:1}",
         "scoreboard players set $$sp db 0",
-        "execute if score $$sb db matches 1 at @a[name=bbiddd] store success score $$sp db run spreadplayers ~ ~ 6 24 false @e[tag=SP]",
+        "execute if score $$sb db matches 1 at @a[tag=DW] store success score $$sp db run spreadplayers ~ ~ 6 24 false @e[tag=SP]",
         "execute if score $$sb db matches 1 run data merge storage pk {H:1}",
-        "execute if score $$sb db matches 1 if score $$sp db matches 0 at @a[name=bbiddd] align xz run fill ~-1 72 ~-1 ~2 72 ~1 minecraft:obsidian",
-        "execute if score $$sb db matches 1 if score $$sp db matches 0 at @a[name=bbiddd] align xz run tp @e[tag=SP] ~.5 73 ~.5",
+        "execute if score $$sb db matches 1 if score $$sp db matches 0 at @a[tag=DW] align xz run fill ~-1 72 ~-1 ~2 72 ~1 minecraft:obsidian",
+        "execute if score $$sb db matches 1 if score $$sp db matches 0 at @a[tag=DW] align xz run tp @e[tag=SP] ~.5 73 ~.5",
         "execute if score $$sb db matches 1 as @e[tag=SP] at @s store result score @s db if blocks ~-3 ~ ~-3 ~3 ~4 ~3 ~-3 ~ ~-3 masked",
         "scoreboard players set $$min db 9999",
         "execute if score $$sb db matches 1 as @e[tag=SP] run scoreboard players operation $$min db < @s db",
@@ -640,9 +642,9 @@ def build_duos_blind_commands():
         "execute if score $$sb db matches 1 at @e[tag=SPP] align xz run fill ~ ~ ~ ~1 ~2 ~ air",
         "execute if score $$sb db matches 1 at @e[tag=SPP] align xz run setblock ~ ~ ~ fire",
         "execute if score $$sb db matches 1 run data merge storage pk {H:1}",
-        "execute if score $$sb db matches 1 at @e[tag=SPP] align xz run tp @a[name=bbiddd] ~.5 ~ ~1.5",
+        "execute if score $$sb db matches 1 at @e[tag=SPP] align xz run tp @a[tag=DW] ~.5 ~ ~1.5",
         "kill @e[tag=SPP]",
-        "execute if score $$found db matches 1 at @e[tag=DPORT] positioned ~.5 ~ ~1.5 facing entity @e[tag=DS,limit=1] feet run tp @a[name=doogile] ~ ~ ~ ~ 0",
+        "execute if score $$found db matches 1 at @e[tag=DPORT] positioned ~.5 ~ ~1.5 facing entity @e[tag=DS,limit=1] feet run tp @a[tag=DL] ~ ~ ~ ~ 0",
         "execute if score $$found db matches 1 store result score X db run data get entity @e[tag=DS,limit=1] Pos[0] 1",
         "execute if score $$found db matches 1 store result score Y db run data get entity @e[tag=DS,limit=1] Pos[1] 1",
         "execute if score $$found db matches 1 store result score Z db run data get entity @e[tag=DS,limit=1] Pos[2] 1",
@@ -721,7 +723,7 @@ def _make_player_container(slot, container_id, player_name, items):
 
 
 def build_duos_blind_barrel():
-    doogile_hotbar = [
+    lead_hotbar = [
         _make_item(0, "minecraft:iron_axe", 1, damage=0),
         _make_item(1, "minecraft:iron_pickaxe", 1, damage=0),
         _make_item(2, "minecraft:iron_shovel", 1, damage=0),
@@ -733,7 +735,7 @@ def build_duos_blind_barrel():
         _make_item(8, "minecraft:cooked_salmon", 5),
         _make_item(9, "minecraft:flint_and_steel", 1, damage=0),
     ]
-    doogile_inner = [
+    lead_inner = [
         _make_item(0, "minecraft:blaze_rod", 6),
         _make_item(1, "minecraft:ender_pearl", 4),
         _make_item(2, "minecraft:gravel", 64),
@@ -752,7 +754,7 @@ def build_duos_blind_barrel():
         _make_item(15, "minecraft:oak_log", 14),
     ]
 
-    bbiddd_hotbar = [
+    wing_hotbar = [
         _make_item(0, "minecraft:stone_axe", 1, damage=0),
         _make_item(1, "minecraft:stone_pickaxe", 1, damage=0),
         _make_item(2, "minecraft:stone_shovel", 1, damage=0),
@@ -764,7 +766,7 @@ def build_duos_blind_barrel():
         _make_item(8, "minecraft:cooked_salmon", 6),
         _make_item(9, "minecraft:blaze_rod", 1),
     ]
-    bbiddd_inner = [
+    wing_inner = [
         _make_item(0, "minecraft:oak_planks", 16),
         _make_item(1, "minecraft:crafting_table", 1),
         _make_item(2, "minecraft:stick", 4),
@@ -775,14 +777,14 @@ def build_duos_blind_barrel():
     ]
 
     barrel_items = [
-        _make_player_container(0, "minecraft:chest", "doogile", doogile_hotbar),
-        _make_player_container(1, "minecraft:white_shulker_box", "doogile", doogile_inner),
-        _make_player_container(2, "minecraft:chest", "bbiddd", bbiddd_hotbar),
-        _make_player_container(3, "minecraft:white_shulker_box", "bbiddd", bbiddd_inner),
+        _make_player_container(0, "minecraft:chest", "Lead", lead_hotbar),
+        _make_player_container(1, "minecraft:white_shulker_box", "Lead", lead_inner),
+        _make_player_container(2, "minecraft:chest", "Wing", wing_hotbar),
+        _make_player_container(3, "minecraft:white_shulker_box", "Wing", wing_inner),
         _make_item(4, "minecraft:iron_sword"),
         _make_item(5, "minecraft:golden_helmet"),
         _make_book_item(6, "AUTO", "Give fire resistance and post-bastion armor to both players", build_duos_post_bastion_commands()),
-        _make_book_item(7, "AUTO", "Find valid blaze spawner, build portal, send bbiddd through & put doogile next to it", build_duos_blind_commands()),
+        _make_book_item(7, "AUTO", "Find valid blaze spawner, build portal, send wing to surface & put lead next to it", build_duos_blind_commands()),
     ]
 
     return nbt_compound([
