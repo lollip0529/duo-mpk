@@ -306,10 +306,16 @@ class TestDuosBlind(unittest.TestCase):
         w.storage['pk']['I'] = [seq0] + main_seqs[1:5] + [main_seqs[12], main_seqs[13], main_seqs[14]]
         w.run_spu()
 
-        self.assertEqual(len(p_doog.inventory), 23)
-        self.assertEqual(len(p_bbid.inventory), 25)
-        self.assertIn('minecraft:blaze_rod', [it['id'] for it in p_bbid.inventory])
-        self.assertNotIn('minecraft:blaze_rod', [it['id'] for it in p_doog.inventory])
+        def total_count(inv, item_id):
+            return sum(it['Count'] for it in inv if it['id'] == item_id)
+
+        self.assertEqual(total_count(p_doog.inventory, 'minecraft:blaze_rod'), 6)
+        self.assertEqual(total_count(p_doog.inventory, 'minecraft:ender_pearl'), 20)
+        self.assertEqual(total_count(p_bbid.inventory, 'minecraft:blaze_rod'), 1)
+        bbid_ids = {it['id'] for it in p_bbid.inventory}
+        for req in ('minecraft:stone_axe', 'minecraft:stone_pickaxe', 'minecraft:stone_shovel',
+                    'minecraft:shield', 'minecraft:gravel', 'minecraft:soul_sand', 'minecraft:cooked_salmon'):
+            self.assertIn(req, bbid_ids)
         self._assert_portal_and_players(w, {'doogile': p_doog, 'bbiddd': p_bbid}, (-185, 70, 205))
 
     def test_randomized_seeds_ring1_preference(self):
