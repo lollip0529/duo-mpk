@@ -352,12 +352,15 @@ class TestDuosBlind(unittest.TestCase):
         def total_count(inv, item_id):
             return sum(it['Count'] for it in inv if it['id'] == item_id)
 
-        # Lead keeps zero-cycle kit and exact hotbar slot 0
+        # Lead matches OG End Enter (7c614ae): pre-crafted beds/anchors/glowstone + original counts
         self.assertEqual(p_lead.inventory[0]['id'], 'minecraft:iron_axe')
-        self.assertGreaterEqual(total_count(p_lead.inventory, 'minecraft:crying_obsidian'), 48)
-        self.assertGreaterEqual(total_count(p_lead.inventory, 'minecraft:glowstone_dust'), 48)
-        self.assertGreaterEqual(total_count(p_lead.inventory, 'minecraft:string'), 48)
-        self.assertGreaterEqual(total_count(p_lead.inventory, 'minecraft:ender_pearl'), 6)
+        self.assertEqual(total_count(p_lead.inventory, 'minecraft:white_bed'), 6)
+        self.assertEqual(total_count(p_lead.inventory, 'minecraft:respawn_anchor'), 2)
+        self.assertEqual(total_count(p_lead.inventory, 'minecraft:glowstone'), 3)
+        self.assertEqual(total_count(p_lead.inventory, 'minecraft:crying_obsidian'), 24)
+        self.assertEqual(total_count(p_lead.inventory, 'minecraft:ender_pearl'), 6)
+        self.assertEqual(total_count(p_lead.inventory, 'minecraft:cooked_salmon'), 3)
+        self.assertEqual(total_count(p_lead.inventory, 'minecraft:flint_and_steel'), 1)
         # Wing gets pearl-to-middle + stack-up (soul sand & gravel) + boat-down kit
         self.assertEqual(p_wing.inventory[3]['id'], 'minecraft:oak_boat')
         self.assertGreaterEqual(total_count(p_wing.inventory, 'minecraft:soul_sand'), 64)
