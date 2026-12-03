@@ -87,20 +87,16 @@ class Entity:
 
 
 class World:
-    def __init__(self, forts=None, spawners=None, version='1.16', async_chunks=False, lava_ocean=False):
+    def __init__(self, forts=None, spawners=None, version='1.16', async_chunks=False, lava_ocean=False,
+                 overworld_surface_y=70, overworld_ocean=False, cave_exit_y=None):
         self.forts = list(forts or [])
-        self.blocks = {}
-        self.block_nbt = {}
-        self.entities = []
-        self.scores = {}
+        self.blocks, self.block_nbt, self.entities, self.scores = {}, {}, [], {}
         self.storage = {'pk': {}, 'pg': {'~': {}}, 'db': {}}
         self.forceloaded = {'overworld': set(), 'the_nether': set()}
         self.chunk_load_tick = {'overworld': {}, 'the_nether': {}}
-        self.version = version
-        self.async_chunks = async_chunks
-        self.lava_ocean = lava_ocean
-        self.tick = 0
-        self.messages = []
+        self.version, self.async_chunks, self.lava_ocean = version, async_chunks, lava_ocean
+        self.overworld_surface_y, self.overworld_ocean, self.cave_exit_y = overworld_surface_y, overworld_ocean, cave_exit_y
+        self.tick, self.messages = 0, []
 
         if async_chunks:
             self.set_score('?A', 'pk', 0)
@@ -159,6 +155,13 @@ class World:
             return 'minecraft:bedrock'
         if dim == 'the_nether' and self.lava_ocean and iy <= 31:
             return 'minecraft:lava'
+        if dim == 'overworld':
+            if self.overworld_ocean:
+                return 'minecraft:water' if iy <= 62 else 'minecraft:air'
+            if iy == self.overworld_surface_y - 1:
+                return 'minecraft:grass_block'
+            if iy < self.overworld_surface_y - 1:
+                return 'minecraft:stone'
         return 'minecraft:air'
 
     def chunk_loaded(self, dim, x, z):
@@ -420,6 +423,12 @@ class World:
                         p.dim = 'overworld'
                         p.x *= 8.0
                         p.z *= 8.0
+                        if self.cave_exit_y is not None:
+                            p.y = float(self.cave_exit_y)
+                            ox, oy, oz = int(math.floor(p.x)), int(self.cave_exit_y), int(math.floor(p.z))
+                            for px in (ox, ox + 1):
+                                for py in (oy, oy + 1, oy + 2):
+                                    self.set_block('overworld', px, py, oz, 'minecraft:nether_portal')
                         p.portal_cooldown = 10
                     else:
                         p.dim = 'the_nether'
@@ -530,6 +539,19 @@ class World:
             return self._exec_clone(cmd, ctx)
         if cmd.startswith('fill '):
             return self._exec_fill(cmd, ctx)
+        if cmd.startswith('spreadplayers '):
+            toks = cmd.split()
+            cx, cz = parse_coord(toks[1], ctx['x']), parse_coord(toks[2], ctx['z'])
+            max_r = float(toks[4])
+            targets = self.select_entities(toks[6], ctx)
+            if not targets or (ctx['dim'] == 'overworld' and self.overworld_ocean):
+                return 0
+            rng = random.Random(int(cx * 31 + cz * 17))
+            for e in targets:
+                e.x = math.floor(cx + rng.uniform(-max_r, max_r)) + 0.5
+                e.z = math.floor(cz + rng.uniform(-max_r, max_r)) + 0.5
+                e.y = float(self.overworld_surface_y)
+            return len(targets)
         if cmd.startswith('setblock '):
             return self._exec_setblock(cmd, ctx)
         raise NotImplementedError(f'Unhandled command: {cmd}')
@@ -952,7 +974,6 @@ class World:
             self.set_block(ctx['dim'], ix, iy, iz, 'minecraft:air')
             return 1
         if blk == 'fire':
-            # Ignite valid 4x5 portal frame (X: ix-1..ix+2, Y: iy-1..iy+3, Z: iz)
             if self._is_valid_portal_frame(ctx['dim'], ix, iy, iz):
                 for px in (ix, ix + 1):
                     for py in (iy, iy + 1, iy + 2):
@@ -960,27 +981,15 @@ class World:
             else:
                 self.set_block(ctx['dim'], ix, iy, iz, 'minecraft:fire')
             return 1
-        nbt = {}
-        if '{CustomName:' in blk_raw:
-            m = re.search(r"CustomName:'([^']+)'", blk_raw)
-            if m:
-                nbt['CustomName'] = m.group(1)
-        self.set_block(ctx['dim'], ix, iy, iz, blk, nbt)
+        m = re.search(r"CustomName:'([^']+)'", blk_raw) if '{CustomName:' in blk_raw else None
+        self.set_block(ctx['dim'], ix, iy, iz, blk, {'CustomName': m.group(1)} if m else {})
         return 1
 
     def _is_valid_portal_frame(self, dim, ix, iy, iz):
-        for px in range(ix - 1, ix + 3):
-            if self.get_block(dim, px, iy - 1, iz) != 'minecraft:obsidian':
-                return False
-            if self.get_block(dim, px, iy + 3, iz) != 'minecraft:obsidian':
-                return False
-        for py in range(iy, iy + 3):
-            if self.get_block(dim, ix - 1, py, iz) != 'minecraft:obsidian':
-                return False
-            if self.get_block(dim, ix + 2, py, iz) != 'minecraft:obsidian':
-                return False
-            for px in (ix, ix + 1):
-                if self.get_block(dim, px, py, iz) != 'minecraft:air':
-                    return False
-        return True
+        gb = lambda x, y: self.get_block(dim, x, y, iz)
+        return (
+            all(gb(px, iy - 1) == 'minecraft:obsidian' and gb(px, iy + 3) == 'minecraft:obsidian' for px in range(ix - 1, ix + 3))
+            and all(gb(ix - 1, py) == 'minecraft:obsidian' and gb(ix + 2, py) == 'minecraft:obsidian'
+                    and gb(ix, py) == 'minecraft:air' and gb(ix + 1, py) == 'minecraft:air' for py in range(iy, iy + 3))
+        )
 

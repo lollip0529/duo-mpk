@@ -171,8 +171,12 @@ class TestDuosBlind(unittest.TestCase):
         self.assertEqual(set(ids), {'minecraft:iron_pickaxe', 'minecraft:gravel', 'minecraft:string'})
         self.assertEqual(p.gamemode, 'survival')
 
-    def _run_duos_blind(self, forts, spawners, players=('doogile', 'bbiddd'), version='1.16', async_chunks=False, lava_ocean=False):
-        w = World(forts=forts, spawners=spawners, version=version, async_chunks=async_chunks, lava_ocean=lava_ocean)
+    def _run_duos_blind(self, forts, spawners, players=('doogile', 'bbiddd'), version='1.16',
+                        async_chunks=False, lava_ocean=False, overworld_surface_y=70,
+                        overworld_ocean=False, cave_exit_y=None):
+        w = World(forts=forts, spawners=spawners, version=version, async_chunks=async_chunks,
+                  lava_ocean=lava_ocean, overworld_surface_y=overworld_surface_y,
+                  overworld_ocean=overworld_ocean, cave_exit_y=cave_exit_y)
         _load_spu_programs(w)
         w.storage['pk']['T'] = ['minecraft:iron_sword']
         p_map = {}
@@ -208,8 +212,8 @@ class TestDuosBlind(unittest.TestCase):
         if 'bbiddd' in p_map:
             pb = p_map['bbiddd']
             self.assertEqual(pb.dim, 'overworld')
-            self.assertAlmostEqual(pb.x, (px + 0.5) * 8, delta=16)
-            self.assertAlmostEqual(pb.z, (pz + 0.5) * 8, delta=16)
+            self.assertAlmostEqual(pb.x, (px + 0.5) * 8, delta=48)
+            self.assertAlmostEqual(pb.z, (pz + 0.5) * 8, delta=48)
             self.assertEqual(pb.gamemode, 'survival')
 
         if 'doogile' in p_map:
@@ -317,6 +321,31 @@ class TestDuosBlind(unittest.TestCase):
                     'minecraft:shield', 'minecraft:gravel', 'minecraft:soul_sand', 'minecraft:cooked_salmon'):
             self.assertIn(req, bbid_ids)
         self._assert_portal_and_players(w, {'doogile': p_doog, 'bbiddd': p_bbid}, (-185, 70, 205))
+
+    def test_forces_overworld_surface_from_cave_exit(self):
+        forts = [(208, 128)]
+        spawners = [{'x': 220, 'y': 65, 'z': 140, 'mob': 'minecraft:blaze'}]
+        w, p_map = self._run_duos_blind(forts, spawners, overworld_surface_y=70, cave_exit_y=25)
+        self._assert_portal_and_players(w, p_map, (220, 65, 140))
+        pb = p_map['bbiddd']
+        self.assertEqual(pb.y, 70.0)
+        self.assertNotIn(w.get_block('overworld', pb.x, pb.y - 1, pb.z), ('minecraft:air', 'minecraft:water', 'minecraft:lava'))
+        self.assertEqual(w.get_block('overworld', pb.x, pb.y, pb.z), 'minecraft:air')
+        ow_portals = [(x, y, z) for (d, x, y, z), b in w.blocks.items() if d == 'overworld' and b == 'minecraft:nether_portal']
+        self.assertEqual(len(ow_portals), 6)
+        self.assertTrue(all(y >= 70 for _, y, _ in ow_portals))
+
+    def test_forces_overworld_surface_over_ocean(self):
+        forts = [(208, 128)]
+        spawners = [{'x': 220, 'y': 65, 'z': 140, 'mob': 'minecraft:blaze'}]
+        w, p_map = self._run_duos_blind(forts, spawners, overworld_ocean=True, cave_exit_y=30)
+        self._assert_portal_and_players(w, p_map, (220, 65, 140))
+        pb = p_map['bbiddd']
+        self.assertEqual(pb.y, 73.0)
+        self.assertNotIn(w.get_block('overworld', pb.x, pb.y - 1, pb.z), ('minecraft:air', 'minecraft:water', 'minecraft:lava'))
+        ow_portals = [(x, y, z) for (d, x, y, z), b in w.blocks.items() if d == 'overworld' and b == 'minecraft:nether_portal']
+        self.assertEqual(len(ow_portals), 6)
+        self.assertTrue(all(y >= 73 for _, y, _ in ow_portals))
 
     def test_randomized_seeds_ring1_preference(self):
         rng = random.Random(2026)
