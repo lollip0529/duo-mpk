@@ -130,6 +130,30 @@ class BastionWorld(World):
             wp = _add(origin, _rot(lp, tw_deg))
             self.set_block('the_nether', wp[0], wp[1], wp[2], bid)
 
+    def place_bridge_pieces(self, bx, bz, bdeg):
+        for lp, bid in (
+            ((11, 17, 17), 'minecraft:lantern'),
+            ((11, 18, 17), 'minecraft:chain'),
+            ((10, 22, 20), 'minecraft:lantern'),
+            ((9, 48, 4), 'minecraft:chest'),
+        ):
+            rp = _rot(lp, bdeg)
+            self.set_block('the_nether', bx + rp[0], 33 + rp[1], bz + rp[2], bid)
+        lr_rel = _rot((2, 24, -16), bdeg)
+        origin = (bx + lr_rel[0], 33 + lr_rel[1], bz + lr_rel[2])
+        for lp, bid in (
+            ((13, 14, 13), 'minecraft:basalt'),
+            ((13, 15, 13), 'minecraft:basalt'),
+            ((12, 14, 12), 'minecraft:basalt'),
+            ((12, 15, 12), 'minecraft:basalt'),
+            ((11, 14, 10), 'minecraft:polished_blackstone_bricks'),
+            ((11, 15, 10), 'minecraft:polished_blackstone_bricks'),
+            ((11, 16, 10), 'minecraft:polished_blackstone_bricks'),
+            ((11, 16, 11), 'minecraft:polished_blackstone_bricks'),
+        ):
+            wp = _add(origin, _rot(lp, bdeg))
+            self.set_block('the_nether', wp[0], wp[1], wp[2], bid)
+
     def fill_bad_gap(self, bx, bz, bdeg):
         sw_deg = (bdeg + 270) % 360
         for rel in ((-18, -1, 47), (-18, -1, 15)):
@@ -253,6 +277,27 @@ def _expected_treasure_coords(bx, bz, bdeg):
     }
 
 
+def _expected_bridge_coords(bx, bz, bdeg):
+    lr_rel = _rot((2, 24, -16), bdeg)
+    orig = _add((bx, 33, bz), lr_rel)
+    spawn_blk = _add(orig, _rot(dbf.BRIDGE_SPAWN_LOCAL, bdeg))
+    edits = {}
+    for p1, p2, bid in dbf.BRIDGE_EDITS:
+        xs = range(min(p1[0], p2[0]), max(p1[0], p2[0]) + 1)
+        ys = range(min(p1[1], p2[1]), max(p1[1], p2[1]) + 1)
+        zs = range(min(p1[2], p2[2]), max(p1[2], p2[2]) + 1)
+        for lx in xs:
+            for ly in ys:
+                for lz in zs:
+                    edits[_add(orig, _rot((lx, ly, lz), bdeg))] = bid
+    return {
+        'origin': orig,
+        'spawn': (spawn_blk[0] + 0.5, spawn_blk[1] + 1.0, spawn_blk[2] + 0.5),
+        'floor': spawn_blk,
+        'edits': edits,
+    }
+
+
 class TestDuosBastionFort(unittest.TestCase):
     def test_command_page_lengths(self):
         cmds = dbf.build_duos_bastion_fort_commands()
@@ -281,7 +326,7 @@ class TestDuosBastionFort(unittest.TestCase):
             (13, 134, -40),
         ])
 
-    def _run_case(self, bastions, forts, stables_specs=(), housing_specs=(), treasure_specs=(), version='1.16', async_chunks=False, seed=0):
+    def _run_case(self, bastions, forts, stables_specs=(), housing_specs=(), treasure_specs=(), bridge_specs=(), version='1.16', async_chunks=False, seed=0):
         random.seed(seed)
         w = BastionWorld(bastions=bastions, forts=forts, version=version, async_chunks=async_chunks)
         for bx, bz, bdeg in stables_specs:
@@ -291,6 +336,8 @@ class TestDuosBastionFort(unittest.TestCase):
             w.place_housing_wall_base(bx, bz, bdeg)
         for bx, bz, bdeg in treasure_specs:
             w.place_treasure_pieces(bx, bz, bdeg)
+        for bx, bz, bdeg in bridge_specs:
+            w.place_bridge_pieces(bx, bz, bdeg)
         p_lead = Entity('player', 'overworld', 0.0, 64.0, 0.0, name='LeadHost')
         p_wing = Entity('player', 'overworld', 2.0, 64.0, 0.0, name='WingJoiner')
         w.entities.extend([p_lead, p_wing])
@@ -298,6 +345,66 @@ class TestDuosBastionFort(unittest.TestCase):
         w.storage['pk']['I'] = [dbf.build_duos_bastion_fort_commands()]
         w.run_spu()
         return w, p_lead, p_wing
+
+    def test_bridge_rot180_matches_reference_world_coordinates(self):
+        info = _expected_bridge_coords(0, 0, 180)
+        d = info['floor']
+        self.assertEqual((d[0], d[1] + 95, d[2]), (-15, 166, 3))
+        dirt = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:dirt')
+        gravel = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:gravel')
+        air = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:air')
+        self.assertEqual(dirt, [(-14, 168, 4)])
+        self.assertEqual(gravel, [(-14, 166, 4)])
+        self.assertEqual(air, [
+            (-15, 167, 3),
+            (-15, 168, 3),
+            (-14, 167, 4),
+            (-13, 166, 6),
+            (-13, 167, 6),
+            (-13, 168, 5),
+            (-13, 168, 6),
+        ])
+
+    def test_all_four_bridge_rotations_apply_edits_and_spawn(self):
+        cases = [
+            (0, 192, 160, 288, 224),
+            (90, -240, 192, -160, 272),
+            (180, -192, -208, -112, -288),
+            (270, 224, -192, 320, -112),
+        ]
+        for bdeg, bx, bz, fx, fz in cases:
+            with self.subTest(bdeg=bdeg, bx=bx, bz=bz):
+                w, lead, _ = self._run_case(
+                    bastions=[(bx, bz)],
+                    forts=[(fx, fz)],
+                    bridge_specs=[(bx, bz, bdeg)],
+                    seed=40 + bdeg,
+                )
+                self.assertEqual(lead.dim, 'the_nether')
+                self.assertEqual(lead.gamemode, 'survival')
+                self.assertEqual(w.structure_loads, [])
+                info = _expected_bridge_coords(bx, bz, bdeg)
+                self.assertEqual((lead.x, lead.y, lead.z), info['spawn'])
+                self.assertEqual(w.get_block('the_nether', *info['floor']), 'minecraft:basalt')
+                self.assertEqual(w.get_block('the_nether', info['floor'][0], info['floor'][1] + 1, info['floor'][2]), 'minecraft:air')
+                self.assertEqual(w.get_block('the_nether', info['floor'][0], info['floor'][1] + 2, info['floor'][2]), 'minecraft:air')
+                for pos, expected_bid in info['edits'].items():
+                    self.assertEqual(w.get_block('the_nether', *pos), expected_bid, f'mismatch at {pos}')
+                self.assertEqual([e for e in w.entities if e.alive and e.etype != 'player'], [])
+                self.assertEqual(w.forceloaded['the_nether'], set())
+                self.assertTrue(any('Bridge' in m for m in w.messages))
+
+    def test_bridge_119_async_chunks(self):
+        bx, bz, bdeg = -192, 208, 0
+        w, lead, _ = self._run_case(
+            bastions=[(bx, bz)],
+            forts=[(bx + 176, bz - 64)],
+            bridge_specs=[(bx, bz, bdeg)],
+            version='1.19',
+            async_chunks=True,
+        )
+        info = _expected_bridge_coords(bx, bz, bdeg)
+        self.assertEqual((lead.x, lead.y, lead.z), info['spawn'])
 
     def test_treasure_rot180_matches_reference_world_coordinates(self):
         info = _expected_treasure_coords(0, 0, 180)
