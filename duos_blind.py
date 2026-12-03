@@ -2,11 +2,10 @@
 
 Run: python duos_blind.py
 """
-import copy
+import contextlib
 import io
 import os
 import struct
-import contextlib
 
 import mpk
 
@@ -654,45 +653,103 @@ def _make_book_item(slot, name, lore, pages):
     ])
 
 
-def _make_named_container(template_item, slot, player_name):
-    item = copy.deepcopy(template_item)
-    compound_set(item, "Slot", nbt_byte(slot))
-    tag = compound_get(item, "tag")
-    bet = compound_get(tag, "BlockEntityTag")
-    name_json = f'{{"text":"{player_name}"}}'
-    compound_set(bet, "CustomName", nbt_str(name_json))
-    display = compound_get(tag, "display")
-    if display is None:
-        display = nbt_compound([])
-        compound_set(tag, "display", display)
-    compound_set(display, "Name", nbt_str(name_json))
-    return item
-
-
-def _make_simple_item(slot, item_id, count=1):
-    return nbt_compound([
+def _make_item(slot, item_id, count=1, damage=None, potion=None):
+    fields = [
         ("Slot", nbt_byte(slot)),
         ("id", nbt_str(item_id)),
         ("Count", nbt_byte(count)),
+    ]
+    tag_fields = []
+    if damage is not None:
+        tag_fields.append(("Damage", nbt_int(damage)))
+    if potion is not None:
+        tag_fields.append(("Potion", nbt_str(potion)))
+    if tag_fields:
+        fields.append(("tag", nbt_compound(tag_fields)))
+    return nbt_compound(fields)
+
+
+def _make_player_container(slot, container_id, player_name, items):
+    name_json = f'{{"text":"{player_name}"}}'
+    bet_id = "minecraft:shulker_box" if container_id.endswith("shulker_box") else container_id
+    return nbt_compound([
+        ("Slot", nbt_byte(slot)),
+        ("id", nbt_str(container_id)),
+        ("Count", nbt_byte(1)),
+        ("tag", nbt_compound([
+            ("BlockEntityTag", nbt_compound([
+                ("Items", nbt_list(TAG_COMPOUND, items)),
+                ("id", nbt_str(bet_id)),
+                ("CustomName", nbt_str(name_json)),
+            ])),
+            ("display", nbt_compound([
+                ("Lore", nbt_list(TAG_STRING, [nbt_str('"(+NBT)"')])),
+                ("Name", nbt_str(name_json)),
+            ])),
+        ])),
     ])
 
 
-def build_duos_blind_barrel(fortress_barrel, nether_exit_barrel):
-    fort_items = compound_get(compound_get(compound_get(fortress_barrel, "tag"), "BlockEntityTag"), "Items")[1][1]
-    exit_items = compound_get(compound_get(compound_get(nether_exit_barrel, "tag"), "BlockEntityTag"), "Items")[1][1]
+def build_duos_blind_barrel():
+    doogile_hotbar = [
+        _make_item(0, "minecraft:iron_axe", 1, damage=0),
+        _make_item(1, "minecraft:iron_pickaxe", 1, damage=0),
+        _make_item(2, "minecraft:iron_shovel", 1, damage=0),
+        _make_item(3, "minecraft:oak_boat", 1),
+        _make_item(4, "minecraft:nether_bricks", 64),
+        _make_item(5, "minecraft:obsidian", 22),
+        _make_item(6, "minecraft:splash_potion", 1, potion="minecraft:fire_resistance"),
+        _make_item(7, "minecraft:ender_pearl", 16),
+        _make_item(8, "minecraft:cooked_salmon", 5),
+        _make_item(9, "minecraft:flint_and_steel", 1, damage=0),
+    ]
+    doogile_inner = [
+        _make_item(0, "minecraft:blaze_rod", 6),
+        _make_item(1, "minecraft:ender_pearl", 4),
+        _make_item(2, "minecraft:gravel", 64),
+        _make_item(3, "minecraft:soul_sand", 64),
+        _make_item(4, "minecraft:crying_obsidian", 24),
+        _make_item(5, "minecraft:glowstone_dust", 48),
+        _make_item(6, "minecraft:string", 52),
+        _make_item(7, "minecraft:crafting_table", 1),
+        _make_item(8, "minecraft:oak_planks", 16),
+        _make_item(9, "minecraft:stick", 2),
+        _make_item(10, "minecraft:lava_bucket", 1),
+        _make_item(11, "minecraft:potion", 1, potion="minecraft:fire_resistance"),
+        _make_item(12, "minecraft:cooked_cod", 2),
+        _make_item(13, "minecraft:crossbow", 1, damage=0),
+        _make_item(14, "minecraft:arrow", 24),
+    ]
 
-    doogile_chest = _make_named_container(fort_items[0], 0, "doogile")
-    doogile_shulker = _make_named_container(fort_items[1], 1, "doogile")
-    bbiddd_chest = _make_named_container(exit_items[0], 2, "bbiddd")
-    bbiddd_shulker = _make_named_container(exit_items[1], 3, "bbiddd")
+    bbiddd_hotbar = [
+        _make_item(0, "minecraft:stone_axe", 1, damage=0),
+        _make_item(1, "minecraft:stone_pickaxe", 1, damage=0),
+        _make_item(2, "minecraft:stone_shovel", 1, damage=0),
+        _make_item(3, "minecraft:oak_boat", 1),
+        _make_item(4, "minecraft:gravel", 32),
+        _make_item(5, "minecraft:soul_sand", 32),
+        _make_item(6, "minecraft:shield", 1, damage=0),
+        _make_item(7, "minecraft:ender_pearl", 4),
+        _make_item(8, "minecraft:cooked_salmon", 6),
+        _make_item(9, "minecraft:blaze_rod", 1),
+    ]
+    bbiddd_inner = [
+        _make_item(0, "minecraft:oak_planks", 16),
+        _make_item(1, "minecraft:crafting_table", 1),
+        _make_item(2, "minecraft:stick", 4),
+        _make_item(3, "minecraft:cooked_cod", 3),
+        _make_item(4, "minecraft:nether_bricks", 32),
+        _make_item(5, "minecraft:cobblestone", 16),
+        _make_item(6, "minecraft:bucket", 1),
+    ]
 
     barrel_items = [
-        doogile_chest,
-        doogile_shulker,
-        bbiddd_chest,
-        bbiddd_shulker,
-        _make_simple_item(4, "minecraft:iron_sword"),
-        _make_simple_item(5, "minecraft:golden_helmet"),
+        _make_player_container(0, "minecraft:chest", "doogile", doogile_hotbar),
+        _make_player_container(1, "minecraft:white_shulker_box", "doogile", doogile_inner),
+        _make_player_container(2, "minecraft:chest", "bbiddd", bbiddd_hotbar),
+        _make_player_container(3, "minecraft:white_shulker_box", "bbiddd", bbiddd_inner),
+        _make_item(4, "minecraft:iron_sword"),
+        _make_item(5, "minecraft:golden_helmet"),
         _make_book_item(6, "AUTO", "Give fire resistance and post-bastion armor to both players", build_duos_post_bastion_commands()),
         _make_book_item(7, "AUTO", "Find valid blaze spawner, build portal, send bbiddd through & put doogile next to it", build_duos_blind_commands()),
     ]
@@ -732,7 +789,7 @@ def rebuild_artifacts(repo_dir=None):
         root_name, root = read_nbt(f.read())
 
     hb0 = compound_get(root, "0")[1][1]
-    hb0[6] = build_duos_blind_barrel(hb0[2], hb0[3])
+    hb0[6] = build_duos_blind_barrel()
 
     mpk_block_tag = compound_get(hb0[8], "tag")
     mpk_bet = compound_get(mpk_block_tag, "BlockEntityTag")
