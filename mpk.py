@@ -67,11 +67,11 @@ execute if score ?L2 pk matches 0 run data modify storage pg ~.L0 set from stora
 execute store success score ?L1 pk run locate fortress
 execute if score ?L1 pk matches 0 run data modify storage pg ~.L0 set from storage pg ~.L1
 
-data merge storage pk {T:[],C:[]}
+data merge storage pk {T:[],C:[],CD:[],CB:[]}
 data remove storage pk B
 
 # track thrown triggers
-execute at @p as @e[type=item,distance=..32] run tag @s add T
+execute at @a as @e[type=item,distance=..32] run tag @s add T
 
 # save triggers from barrels
 execute as @e[tag=T,nbt={Item:{id:"minecraft:barrel"}}] \\
@@ -112,9 +112,19 @@ tag @e[tag=T,nbt={Item:{id:"minecraft:yellow_shulker_box"}},sort=random,limit=1]
 execute as @e[tag=I,nbt={Item:{id:"minecraft:white_shulker_box"}}] \\
     run data modify entity @s Item.tag.BlockEntityTag.Items append value {Slot:-1}
 
+# tag player-specific item containers
+tag @e[tag=I,nbt={Item:{tag:{display:{Name:'{"text":"doogile"}'}}}}] add ID
+tag @e[tag=I,nbt={Item:{tag:{BlockEntityTag:{CustomName:'{"text":"doogile"}'}}}}] add ID
+tag @e[tag=I,nbt={Item:{tag:{display:{Name:'{"text":"bbiddd"}'}}}}] add IB
+tag @e[tag=I,nbt={Item:{tag:{BlockEntityTag:{CustomName:'{"text":"bbiddd"}'}}}}] add IB
+
 # save items from item containers
-execute as @e[tag=I] \\
+execute as @e[tag=I,tag=!ID,tag=!IB] \\
     run data modify storage pk C append from entity @s Item.tag.BlockEntityTag.Items
+execute as @e[tag=ID] \\
+    run data modify storage pk CD append from entity @s Item.tag.BlockEntityTag.Items
+execute as @e[tag=IB] \\
+    run data modify storage pk CB append from entity @s Item.tag.BlockEntityTag.Items
 
 # save potion scripts and auto scripts
 tag @e[tag=T,nbt={Item:{id:"minecraft:writable_book"}}] add TP
@@ -132,7 +142,10 @@ execute unless entity @e[tag=T] run tellraw @p [\\
     }\\
 ]
 
-execute at @e[tag=T] run clear @p
+execute if entity @e[tag=T] unless entity @e[tag=ID] unless entity @e[tag=IB] run clear @p
+execute if data storage pk C[] run clear @p
+execute if entity @e[tag=ID] run clear @a[name=doogile]
+execute if entity @e[tag=IB] run clear @a[name=bbiddd]
 kill @e[tag=T]
 
 # create potions from writable books
@@ -162,39 +175,37 @@ scoreboard players add $$bp pk 1
 
 ---
 
-# align player to ensure correct pickup order
-execute at @p align xz run tp @p ~.5 ~ ~.5
-
-data modify storage pk J set from storage pk I[0]
-
-# reify items from C[0]
-execute at @p run setblock ~ ~ ~ chest{CustomName:$chest_name}
-execute at @p run data modify block ~ ~ ~ Items set from storage pk C[0]
-execute at @p run setblock ~ ~ ~ air destroy
-kill @e[limit=1,nbt={Item:{tag:{display:{Name:$chest_name}}}}]
-kill @e[limit=1,nbt={Item:{tag:{display:{Name:$expanded_chest_name}}}}]
-
-# if C[0] has an item with the randomize marker, cache them in R...
-data remove storage pk R
-execute at @p if data storage pk C[0][{Slot:-1}] \\
-    as @e[type=item,distance=..4,tag=!CI,sort=random] \\
-    run data modify storage pk R append from entity @s Item
-execute at @p if data storage pk R[] \\
-    run kill @e[type=item,distance=..4,tag=!CI]
-
-data remove storage pk C[0]
-execute at @p run tag @e[type=item,distance=..4] add CI
-
-# ...then insert the items from R individually to C in a random order
-execute if data storage pk R[] \\
-    run data modify storage pk I prepend from storage pg ~.Z[2]
-
-execute if data storage pk C[] run data modify storage pk I[0] set from storage pk J
+# give default items to @p
+execute unless data storage pk C[] run data remove storage pk I[0][]
+tag @p add G
+data modify storage pg _ set from storage pg ~.G
+data modify storage pk I[0] set from storage pg ~.Z[0]
 
 ---
 
-# need 1gt for player to pick up items
-data merge storage pk {H:1}
+# give doogile items
+execute unless data storage pk CD[] run data remove storage pk I[0][]
+execute unless entity @a[name=doogile] run data remove storage pk I[0][]
+tag @a[name=!doogile,gamemode=!spectator] add GS
+gamemode spectator @a[tag=GS]
+gamemode creative @a[name=doogile]
+tag @a[name=doogile] add G
+data modify storage pk C set from storage pk CD
+data modify storage pg _ set from storage pg ~.G
+data modify storage pk I[0] set from storage pg ~.Z[0]
+
+---
+
+# give bbiddd items
+execute unless data storage pk CB[] run data remove storage pk I[0][]
+execute unless entity @a[name=bbiddd] run data remove storage pk I[0][]
+tag @a[name=!bbiddd,gamemode=!spectator] add GS
+gamemode spectator @a[tag=GS]
+gamemode creative @a[name=bbiddd]
+tag @a[name=bbiddd] add G
+data modify storage pk C set from storage pk CB
+data modify storage pg _ set from storage pg ~.G
+data modify storage pk I[0] set from storage pg ~.Z[0]
 
 ---
 
@@ -843,7 +854,45 @@ execute unless entity @e[tag=Q] run data modify storage pk I[0] set from storage
 """).substitute())
 
 
-def give_mpk():
+GIVE_ITEMS_PROGRAM = compile_spu_program(string.Template("""
+execute as @a[tag=G,limit=1] at @s align xz run tp @s ~.5 ~ ~.5
+
+data modify storage pk J set from storage pk I[0]
+
+execute at @a[tag=G,limit=1] run setblock ~ ~ ~ chest{CustomName:$chest_name}
+execute at @a[tag=G,limit=1] run data modify block ~ ~ ~ Items set from storage pk C[0]
+execute at @a[tag=G,limit=1] run setblock ~ ~ ~ air destroy
+execute at @a[tag=G,limit=1] run kill @e[distance=..4,limit=1,nbt={Item:{tag:{display:{Name:$chest_name}}}}]
+execute at @a[tag=G,limit=1] run kill @e[distance=..4,limit=1,nbt={Item:{tag:{display:{Name:$expanded_chest_name}}}}]
+
+data remove storage pk R
+execute at @a[tag=G,limit=1] if data storage pk C[0][{Slot:-1}] \\
+    as @e[type=item,distance=..4,tag=!CI,sort=random] \\
+    run data modify storage pk R append from entity @s Item
+execute at @a[tag=G,limit=1] if data storage pk R[] \\
+    run kill @e[type=item,distance=..4,tag=!CI]
+
+data remove storage pk C[0]
+execute at @a[tag=G,limit=1] run tag @e[type=item,distance=..4] add CI
+
+execute if data storage pk R[] \\
+    run data modify storage pk I prepend from storage pg ~.Z[2]
+
+execute if data storage pk C[] run data modify storage pk I[0] set from storage pk J
+
+---
+
+data merge storage pk {H:1}
+tag @a remove G
+gamemode creative @a[tag=GS]
+tag @a remove GS
+""").substitute(
+    chest_name='\'"."\'',
+    expanded_chest_name='\'{"text":"."}\'',
+))
+
+
+def build_mpk_phase0_command():
     # phase 3: build SPU
     phase3 = '[{}]'.format(','.join(f"'{escape(i, 's')}'" for i in [
         # always build SPU at (0, 0) to avoid duplicates.
@@ -893,6 +942,7 @@ def give_mpk():
         '2': phase2,
         '3': phase3,
         'I': MAIN_PROGRAM,
+        'G': GIVE_ITEMS_PROGRAM,
         'S': STRONGHOLD_PROGRAM,
         'L0': '{S:%s,O:%s,N:%s}' % (STRONGHOLD_SUBROUTINES[0], LOCATE_OVERWORLD_SUBROUTINES[0], LOCATE_NETHER_SUBROUTINES[0]),
         'L1': '{S:%s,O:%s,N:%s}' % (STRONGHOLD_SUBROUTINES[1], LOCATE_OVERWORLD_SUBROUTINES[1], LOCATE_NETHER_SUBROUTINES[1]),
@@ -908,9 +958,13 @@ def give_mpk():
         escape(phase1_cmd, 'd'),
         program_carrier,
     )
+    return 'execute unless entity @e[tag=C,distance=..1.5] unless entity @e[type=falling_block,distance=..1.5] run summon falling_block ~ ~.5 ~ %s' % (phase1,)
 
+
+def give_mpk():
     # phase 0: load phase 1 command block
-    phase0_tag = '{auto:1b,Command:\'execute unless entity @e[tag=C,distance=..1.5] unless entity @e[type=falling_block,distance=..1.5] run summon falling_block ~ ~.5 ~ %s\'}' % (escape(phase1, 's'),)
+    phase0_cmd = build_mpk_phase0_command()
+    phase0_tag = '{auto:1b,Command:\'%s\'}' % (escape(phase0_cmd, 's'),)
     display = '{Name:\'%s\',Lore:%s}' % (
         '{"text":"MiniPracticeKit v0.6","bold":true,"italic":false,"color":"aqua"}',
         '[\'["Created by ",{"text":"Knawk","color":"aqua"}]\']',
