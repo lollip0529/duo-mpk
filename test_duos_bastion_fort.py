@@ -75,12 +75,13 @@ class BastionWorld(World):
 
     def place_stables_wall_base(self, bx, bz, bdeg):
         wb = _rot((-16, -1, 16), bdeg)
-        origin = (bx + wb[0], 33 + wb[1], bz + wb[2])
+        origin = (bx + wb[0], 32 + wb[1], bz + wb[2])
         for lp, bid in (
             ((12, 4, 13), 'minecraft:chest'),
             ((12, 12, 3), 'minecraft:blackstone_stairs'),
+            ((13, 12, 3), 'minecraft:blackstone_stairs'),
             ((13, 13, 4), 'minecraft:blackstone_stairs'),
-            ((14, 14, 5), 'minecraft:blackstone_stairs'),
+            ((14, 14, 5), 'minecraft:blackstone'),
             ((12, 15, 6), 'minecraft:blackstone_stairs'),
         ):
             rp = _rot(lp, bdeg)
@@ -90,7 +91,7 @@ class BastionWorld(World):
     def place_housing_wall_base(self, bx, bz, bdeg):
         wb_rel = _rot((-1, 0, 18), bdeg)
         wb_deg = (bdeg + 90) % 360
-        origin = (bx + wb_rel[0], 33 + wb_rel[1], bz + wb_rel[2])
+        origin = (bx + wb_rel[0], 32 + wb_rel[1], bz + wb_rel[2])
         for lp, bid in (
             ((2, 4, 5), 'minecraft:chest'),
             ((3, 4, 5), 'minecraft:chest'),
@@ -114,11 +115,11 @@ class BastionWorld(World):
     def place_treasure_pieces(self, bx, bz, bdeg):
         sp = _rot((18, 7, 26), bdeg)
         ch = _rot((18, 8, 26), bdeg)
-        self.set_block('the_nether', bx + sp[0], 33 + sp[1], bz + sp[2], 'minecraft:spawner')
-        self.set_block('the_nether', bx + ch[0], 33 + ch[1], bz + ch[2], 'minecraft:chain')
+        self.set_block('the_nether', bx + sp[0], 32 + sp[1], bz + sp[2], 'minecraft:spawner')
+        self.set_block('the_nether', bx + ch[0], 32 + ch[1], bz + ch[2], 'minecraft:chain')
         tw_rel = _rot((25, 53, -36), bdeg)
         tw_deg = (bdeg + 90) % 360
-        origin = (bx + tw_rel[0], 33 + tw_rel[1], bz + tw_rel[2])
+        origin = (bx + tw_rel[0], 32 + tw_rel[1], bz + tw_rel[2])
         for lp, bid in (
             ((12, 0, 2), 'minecraft:lantern'),
             ((12, 0, 11), 'minecraft:lantern'),
@@ -138,9 +139,9 @@ class BastionWorld(World):
             ((9, 48, 4), 'minecraft:chest'),
         ):
             rp = _rot(lp, bdeg)
-            self.set_block('the_nether', bx + rp[0], 33 + rp[1], bz + rp[2], bid)
+            self.set_block('the_nether', bx + rp[0], 32 + rp[1], bz + rp[2], bid)
         lr_rel = _rot((2, 24, -16), bdeg)
-        origin = (bx + lr_rel[0], 33 + lr_rel[1], bz + lr_rel[2])
+        origin = (bx + lr_rel[0], 32 + lr_rel[1], bz + lr_rel[2])
         for lp, bid in (
             ((13, 14, 13), 'minecraft:basalt'),
             ((13, 15, 13), 'minecraft:basalt'),
@@ -199,10 +200,30 @@ class BastionWorld(World):
     def fill_bad_gap(self, bx, bz, bdeg):
         sw_deg = (bdeg + 270) % 360
         for rel in ((-18, -1, 47), (-18, -1, 15)):
-            orig = _add((bx, 33, bz), _rot(rel, bdeg))
+            orig = _add((bx, 32, bz), _rot(rel, bdeg))
             for lp in ((6, 6, 6), (6, 7, 6), (5, 10, 7), (7, 7, 5)):
                 wp = _add(orig, _rot(lp, sw_deg))
                 self.set_block('the_nether', wp[0], wp[1], wp[2], 'minecraft:netherrack')
+
+    def _locate_points(self, pts, ctx, off):
+        if not pts:
+            return 0
+        if self.version == '1.19':
+            return min(int(math.floor(math.hypot(px + off - ctx['x'], pz + off - ctx['z']))) for px, pz in pts)
+        by_reg = {}
+        for px, pz in pts:
+            by_reg.setdefault(((px >> 4) // 27, (pz >> 4) // 27), []).append((px, pz))
+        rx0 = (int(math.floor(ctx['x'])) >> 4) // 27
+        rz0 = (int(math.floor(ctx['z'])) >> 4) // 27
+        for r in range(16):
+            for dx in range(-r, r + 1):
+                for dz in range(-r, r + 1):
+                    if abs(dx) != r and abs(dz) != r:
+                        continue
+                    hits = by_reg.get((rx0 + dx, rz0 + dz))
+                    if hits:
+                        return min(int(math.floor(math.hypot(px + off - ctx['x'], pz + off - ctx['z']))) for px, pz in hits)
+        return min(int(math.floor(math.hypot(px + off - ctx['x'], pz + off - ctx['z']))) for px, pz in pts)
 
     def _exec_locate(self, cmd, ctx):
         if ctx['dim'] != 'the_nether':
@@ -211,13 +232,9 @@ class BastionWorld(World):
         bast_cmds = {'1.16': 'locate bastion_remnant', '1.15': 'locate Bastion_Remnant', '1.19': 'locate structure bastion_remnant'}
         off = 8 if self.version != '1.19' else 0
         if cmd == fort_cmds.get(self.version):
-            if not self.forts:
-                return 0
-            return min(int(math.floor(math.hypot(fx + off - ctx['x'], fz + off - ctx['z']))) for fx, fz in self.forts)
+            return self._locate_points(self.forts, ctx, off)
         if cmd == bast_cmds.get(self.version):
-            if not self.bastions:
-                return 0
-            return min(int(math.floor(math.hypot(bx + off - ctx['x'], bz + off - ctx['z']))) for bx, bz in self.bastions)
+            return self._locate_points(self.bastions, ctx, off)
         return 0
 
     def _exec_setblock(self, cmd, ctx):
@@ -264,7 +281,7 @@ def _expected_side_coords(bx, bz, bdeg):
     sw_deg = (bdeg + 270) % 360
     out = {}
     for side, rel in (('left', (-18, -1, 47)), ('right', (-18, -1, 15))):
-        orig = _add((bx, 33, bz), _rot(rel, bdeg))
+        orig = _add((bx, 32, bz), _rot(rel, bdeg))
         spawn_blk = _add(orig, _rot((6, 6, 6), sw_deg))
         edits = {
             _add(orig, _rot(lp, sw_deg)): bid
@@ -283,7 +300,7 @@ def _expected_side_coords(bx, bz, bdeg):
 def _expected_housing_coords(bx, bz, bdeg):
     wb_rel = _rot((-1, 0, 18), bdeg)
     wb_deg = (bdeg + 90) % 360
-    orig = _add((bx, 33, bz), wb_rel)
+    orig = _add((bx, 32, bz), wb_rel)
     spawn_blk = _add(orig, _rot(dbf.HOUSING_SPAWN_LOCAL, wb_deg))
     edits = {}
     for p1, p2, bid in dbf.HOUSING_EDITS:
@@ -305,7 +322,7 @@ def _expected_housing_coords(bx, bz, bdeg):
 def _expected_treasure_coords(bx, bz, bdeg):
     tw_rel = _rot((25, 53, -36), bdeg)
     tw_deg = (bdeg + 90) % 360
-    orig = _add((bx, 33, bz), tw_rel)
+    orig = _add((bx, 32, bz), tw_rel)
     spawn_blk = _add(orig, _rot(dbf.TREASURE_SPAWN_LOCAL, tw_deg))
     edits = {
         _add(orig, _rot(lp, tw_deg)): bid
@@ -321,7 +338,7 @@ def _expected_treasure_coords(bx, bz, bdeg):
 
 def _expected_bridge_coords(bx, bz, bdeg):
     lr_rel = _rot((2, 24, -16), bdeg)
-    orig = _add((bx, 33, bz), lr_rel)
+    orig = _add((bx, 32, bz), lr_rel)
     spawn_blk = _add(orig, _rot(dbf.BRIDGE_SPAWN_LOCAL, bdeg))
     edits = {}
     for p1, p2, bid in dbf.BRIDGE_EDITS:
@@ -351,11 +368,11 @@ class TestDuosBastionFort(unittest.TestCase):
         sides = _expected_side_coords(0, 0, 180)
         left_d = sides['left']['floor']
         right_d = sides['right']['floor']
-        self.assertEqual((left_d[0], left_d[1] + 95, left_d[2]), (12, 133, -41))
-        self.assertEqual((right_d[0], right_d[1] + 95, right_d[2]), (12, 133, -9))
+        self.assertEqual((left_d[0], left_d[1] + 96, left_d[2]), (12, 133, -41))
+        self.assertEqual((right_d[0], right_d[1] + 96, right_d[2]), (12, 133, -9))
 
-        left_dirt = sorted((p[0], p[1] + 95, p[2]) for p, b in sides['left']['edits'].items() if b == 'minecraft:dirt')
-        left_air = sorted((p[0], p[1] + 95, p[2]) for p, b in sides['left']['edits'].items() if b == 'minecraft:air')
+        left_dirt = sorted((p[0], p[1] + 96, p[2]) for p, b in sides['left']['edits'].items() if b == 'minecraft:dirt')
+        left_air = sorted((p[0], p[1] + 96, p[2]) for p, b in sides['left']['edits'].items() if b == 'minecraft:air')
         self.assertEqual(left_dirt, [
             (10, 138, -41),
             (11, 137, -42),
@@ -397,10 +414,10 @@ class TestDuosBastionFort(unittest.TestCase):
     def test_bridge_rot180_matches_reference_world_coordinates(self):
         info = _expected_bridge_coords(0, 0, 180)
         d = info['floor']
-        self.assertEqual((d[0], d[1] + 95, d[2]), (-15, 166, 3))
-        dirt = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:dirt')
-        gravel = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:gravel')
-        air = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:air')
+        self.assertEqual((d[0], d[1] + 96, d[2]), (-15, 166, 3))
+        dirt = sorted((p[0], p[1] + 96, p[2]) for p, b in info['edits'].items() if b == 'minecraft:dirt')
+        gravel = sorted((p[0], p[1] + 96, p[2]) for p, b in info['edits'].items() if b == 'minecraft:gravel')
+        air = sorted((p[0], p[1] + 96, p[2]) for p, b in info['edits'].items() if b == 'minecraft:air')
         self.assertEqual(dirt, [(-14, 168, 4)])
         self.assertEqual(gravel, [(-14, 166, 4)])
         self.assertEqual(air, [
@@ -457,9 +474,9 @@ class TestDuosBastionFort(unittest.TestCase):
     def test_treasure_rot180_matches_reference_world_coordinates(self):
         info = _expected_treasure_coords(0, 0, 180)
         d = info['floor']
-        self.assertEqual((d[0], d[1] + 95, d[2]), (-18, 182, 23))
-        dirt = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:dirt')
-        air = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:air')
+        self.assertEqual((d[0], d[1] + 96, d[2]), (-18, 182, 23))
+        dirt = sorted((p[0], p[1] + 96, p[2]) for p, b in info['edits'].items() if b == 'minecraft:dirt')
+        air = sorted((p[0], p[1] + 96, p[2]) for p, b in info['edits'].items() if b == 'minecraft:air')
         self.assertEqual(dirt, [
             (-20, 184, 24),
             (-19, 183, 25),
@@ -515,9 +532,9 @@ class TestDuosBastionFort(unittest.TestCase):
     def test_housing_rot180_matches_reference_world_coordinates(self):
         info = _expected_housing_coords(0, 0, 180)
         d = info['floor']
-        self.assertEqual((d[0], d[1] + 95, d[2]), (12, 132, -23))
-        dirt = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:dirt')
-        air = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:air')
+        self.assertEqual((d[0], d[1] + 96, d[2]), (12, 132, -23))
+        dirt = sorted((p[0], p[1] + 96, p[2]) for p, b in info['edits'].items() if b == 'minecraft:dirt')
+        air = sorted((p[0], p[1] + 96, p[2]) for p, b in info['edits'].items() if b == 'minecraft:air')
         self.assertEqual(dirt, [
             (11, 134, -22),
             (12, 131, -23),
@@ -839,6 +856,22 @@ class TestDuosBastionFort(unittest.TestCase):
         sides = _expected_side_coords(-560, 160, 90)
         self.assertIn((lead.x, lead.y, lead.z), {sides['left']['spawn'], sides['right']['spawn']})
         self.assertEqual((wing.x, wing.y, wing.z), (-711.5, 73.0, 165.5))
+
+    def test_116_nw_bias_finds_south_fortress_pair(self):
+        w, lead, wing = self._run_case(
+            bastions=[(320, -96), (-608, -656)],
+            forts=[(224, 16), (-304, -832)],
+            treasure_specs=[(320, -96, 0), (-608, -656, 0)],
+            spawner_specs=[
+                {'sx': 230, 'sy': 74, 'sz': 22, 'front': (1, 0)},
+                {'sx': -298, 'sy': 74, 'sz': -826, 'front': (1, 0)},
+            ],
+            seed=11,
+        )
+        info = _expected_treasure_coords(320, -96, 0)
+        self.assertEqual((lead.x, lead.y, lead.z), info['spawn'])
+        self.assertEqual((wing.x, wing.y, wing.z), (233.5, 73.0, 22.5))
+        self.assertTrue(any('Treasure' in m for m in w.messages))
 
 
 if __name__ == '__main__':
