@@ -108,12 +108,12 @@ The MPK's supported **trigger items** and the corresponding actions are describe
 |Book and Quill, named "AUTO"|Run each of the book's pages as a command. The commands are run *after* any teleport/gamemode/difficulty actions.|Each page should contain a command exactly as it would be typed into chat: no extra space before or after, and no newlines.|
 |Barrel|Treat the items in the barrel as trigger items. This allows you combine several trigger items into a single trigger item, like the presets in [`hotbar.nbt`](https://github.com/lollip0529/duo-mpk/raw/master/hotbar.nbt).|To get a barrel with items into your inventory, hold CTRL and press pick-block on a barrel with the items you want. Recursion is not supported; barrels inside barrels will not be "unpacked".|
 
-## Duos Blind preset
+## Duos presets
 
-Hotbar 1 slot 7 includes a **Duos Blind** barrel for Open-to-LAN duos (no hardcoded usernames):
+Hotbar 1 contains two duos preset barrels (plus the MPK command block in slot 9), with automatic Open-to-LAN role detection (no hardcoded usernames):
 
-- Automatically assigns the **world host** (first player in the world) as **Lead** and the **LAN joiner** (second player) as **Wing**.
-- Contains separate Chest + White Shulker Box inventories named `Lead` and `Wing`. Any Chest or Shulker Box named `Lead` or `Wing` (renamed in an anvil or saved via `CTRL + pick-block`) is delivered only to that role.
-- Locates a valid Nether Fortress blaze spawner (preferring fortresses in the first stronghold ring, radius 160-352 in Nether coords), builds and lights a safe Nether portal nearby without touching the spawner, sends the Wing through and forces their Overworld exit onto the surface, and places the Lead in the Nether next to the portal facing the spawner.
+- **Role detection**: the **world host** (first player in the world) is automatically assigned **Lead**, and the **LAN joiner** (second player) is assigned **Wing**. Any Chest or Shulker Box named `Lead` or `Wing` (renamed in an anvil or saved via `CTRL + pick-block`) is delivered only to that role.
+- **Slot 1 — Duos Blind**: finds a valid Nether Fortress blaze spawner (preferring the first stronghold ring, Nether radius 160-352), builds and lights a safe Nether portal nearby without touching the spawner, sends the Wing through and forces their Overworld exit onto the surface, and places the Lead in the Nether next to the portal facing the spawner.
+- **Slot 2 — Duos End**: equips the Lead with a zero-cycle kit and the Wing with pearls, soul sand, gravel, and a boat (for pearling to center, stacking up, and boating down), includes a `Force Perch` potion, and sends both players into the End together.
 - Regenerate `give-mpk.txt` and `hotbar.nbt` from source with `python duos_blind.py`, and run verification tests with `python -m unittest test_duos_blind.py -v`.
 

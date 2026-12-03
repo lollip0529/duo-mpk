@@ -181,15 +181,8 @@ scoreboard players add $$bp pk 1
 
 ---
 
-# give default items to @p
-execute unless data storage pk C[] run data remove storage pk I[0][]
-tag @p add G
-data modify storage pg _ set from storage pg ~.G
-data modify storage pk I[0] set from storage pg ~.Z[0]
-
----
-
 # give lead (world host) items
+execute if data storage pk C[] run data modify storage pk CS set from storage pk C
 execute unless data storage pk CD[] run data remove storage pk I[0][]
 execute unless entity @a[tag=DL] run data remove storage pk I[0][]
 tag @a[tag=!DL,gamemode=!spectator] add GS
@@ -210,6 +203,16 @@ gamemode spectator @a[tag=GS]
 gamemode creative @a[tag=DW]
 tag @a[tag=DW] add G
 data modify storage pk C set from storage pk CB
+data modify storage pg _ set from storage pg ~.G
+data modify storage pk I[0] set from storage pg ~.Z[0]
+
+---
+
+# give default / potion items to @p
+execute unless data storage pk CS[] run data remove storage pk I[0][]
+data modify storage pk C set from storage pk CS
+data remove storage pk CS
+tag @p add G
 data modify storage pg _ set from storage pg ~.G
 data modify storage pk I[0] set from storage pg ~.Z[0]
 

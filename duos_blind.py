@@ -670,18 +670,21 @@ def build_duos_blind_commands():
     return cmds
 
 
-def _make_book_item(slot, name, lore, pages):
+def _make_book_item(slot, name, lore, pages, color=None):
+    tag_fields = [
+        ("display", nbt_compound([
+            ("Lore", nbt_list(TAG_STRING, [nbt_str(f'{{"text":"{lore}"}}')])),
+            ("Name", nbt_str(f'{{"text":"{name}"}}')),
+        ])),
+        ("pages", nbt_list(TAG_STRING, [nbt_str(p) for p in pages])),
+    ]
+    if color is not None:
+        tag_fields.append(("CustomPotionColor", nbt_int(color)))
     return nbt_compound([
         ("Slot", nbt_byte(slot)),
         ("id", nbt_str("minecraft:writable_book")),
         ("Count", nbt_byte(1)),
-        ("tag", nbt_compound([
-            ("display", nbt_compound([
-                ("Lore", nbt_list(TAG_STRING, [nbt_str(f'{{"text":"{lore}"}}')])),
-                ("Name", nbt_str(f'{{"text":"{name}"}}')),
-            ])),
-            ("pages", nbt_list(TAG_STRING, [nbt_str(p) for p in pages])),
-        ])),
+        ("tag", nbt_compound(tag_fields)),
     ])
 
 
@@ -805,6 +808,117 @@ def build_duos_blind_barrel():
     ])
 
 
+def build_duos_end_commands():
+    return [
+        "execute unless entity @a[tag=DL] run tag @a[sort=arbitrary,limit=1] add DL",
+        "execute unless entity @a[tag=DW] run tag @a[tag=!DL,sort=arbitrary,limit=1] add DW",
+        "execute at @a[tag=DL] run forceload add ~ ~",
+        "execute at @a[tag=DL] run summon armor_stand ~ ~1 ~ {Marker:1b,Invisible:1b,Tags:[ZE]}",
+        "execute at @a[tag=DL] align xyz run tp @a ~.5 ~ ~.5",
+        "execute at @a[tag=DL] run setblock ~ ~ ~ end_portal",
+        "data merge storage pk {H:1}",
+        "data merge storage pk {H:1}",
+        "data merge storage pk {H:1}",
+        "execute at @e[tag=ZE] run setblock ~ ~-1 ~ air",
+        "kill @e[tag=ZE]",
+    ]
+
+
+def build_duos_end_barrel():
+    lead_hotbar = [
+        _make_item(0, "minecraft:iron_axe", 1, damage=0),
+        _make_item(1, "minecraft:iron_pickaxe", 1, damage=0),
+        _make_item(2, "minecraft:iron_shovel", 1, damage=0),
+        _make_item(3, "minecraft:oak_boat", 1),
+        _make_item(4, "minecraft:nether_bricks", 32),
+        _make_item(5, "minecraft:gravel", 32),
+        _make_item(6, "minecraft:crying_obsidian", 24),
+        _make_item(7, "minecraft:ender_pearl", 8),
+        _make_item(8, "minecraft:cooked_salmon", 5),
+    ]
+    lead_inner = [
+        _make_item(0, "minecraft:crafting_table", 1),
+        _make_item(1, "minecraft:blaze_powder", 6),
+        _make_item(2, "minecraft:lava_bucket", 1),
+        _make_item(3, "minecraft:ender_eye", 4),
+        _make_item(4, "minecraft:cooked_cod", 2),
+        _make_item(5, "minecraft:arrow", 24),
+        _make_item(6, "minecraft:crossbow", 1, damage=0),
+        _make_item(7, "minecraft:crying_obsidian", 24),
+        _make_item(8, "minecraft:soul_sand", 64),
+        _make_item(9, "minecraft:splash_potion", 1, potion="minecraft:fire_resistance"),
+        _make_item(10, "minecraft:oak_planks", 16),
+        _make_item(11, "minecraft:oak_log", 14),
+        _make_item(12, "minecraft:glowstone_dust", 48),
+        _make_item(13, "minecraft:string", 52),
+        _make_item(14, "minecraft:gravel", 64),
+        _make_item(15, "minecraft:stick", 2),
+        _make_item(16, "minecraft:obsidian", 2),
+    ]
+
+    wing_hotbar = [
+        _make_item(0, "minecraft:stone_axe", 1, damage=0),
+        _make_item(1, "minecraft:stone_pickaxe", 1, damage=0),
+        _make_item(2, "minecraft:stone_shovel", 1, damage=0),
+        _make_item(3, "minecraft:oak_boat", 1),
+        _make_item(4, "minecraft:soul_sand", 64),
+        _make_item(5, "minecraft:gravel", 64),
+        _make_item(6, "minecraft:shield", 1, damage=0),
+        _make_item(7, "minecraft:ender_pearl", 8),
+        _make_item(8, "minecraft:cooked_salmon", 6),
+    ]
+    wing_inner = [
+        _make_item(0, "minecraft:gravel", 32),
+        _make_item(1, "minecraft:soul_sand", 32),
+        _make_item(2, "minecraft:oak_planks", 16),
+        _make_item(3, "minecraft:crafting_table", 1),
+        _make_item(4, "minecraft:nether_bricks", 32),
+        _make_item(5, "minecraft:cobblestone", 16),
+        _make_item(6, "minecraft:lava_bucket", 1),
+        _make_item(7, "minecraft:cooked_cod", 3),
+    ]
+
+    force_perch = [
+        "data merge entity @e[type=ender_dragon,limit=1] {DragonPhase:2}",
+        "say Forcing perch!",
+    ]
+
+    barrel_items = [
+        _make_player_container(0, "minecraft:chest", "Lead", lead_hotbar),
+        _make_player_container(1, "minecraft:white_shulker_box", "Lead", lead_inner),
+        _make_player_container(2, "minecraft:chest", "Wing", wing_hotbar),
+        _make_player_container(3, "minecraft:white_shulker_box", "Wing", wing_inner),
+        _make_item(4, "minecraft:iron_sword"),
+        _make_item(5, "minecraft:golden_helmet"),
+        _make_book_item(6, "AUTO", "Send both Lead and Wing to the End", build_duos_end_commands()),
+        _make_book_item(7, "Force Perch", "Force the dragon to perch", force_perch, color=0xCA0005),
+    ]
+
+    return nbt_compound([
+        ("id", nbt_str("minecraft:barrel")),
+        ("Count", nbt_byte(1)),
+        ("tag", nbt_compound([
+            ("RepairCost", nbt_int(0)),
+            ("BlockEntityTag", nbt_compound([
+                ("Items", nbt_list(TAG_COMPOUND, barrel_items)),
+                ("id", nbt_str("minecraft:barrel")),
+                ("CustomName", nbt_str('{"text":"Duos End"}')),
+            ])),
+            ("display", nbt_compound([
+                ("Lore", nbt_list(TAG_STRING, [nbt_str('"(+NBT)"')])),
+                ("Name", nbt_str('{"text":"Duos End"}')),
+            ])),
+        ])),
+    ])
+
+
+def _make_air_slot():
+    return nbt_compound([
+        ("id", nbt_str("minecraft:air")),
+        ("Count", nbt_byte(1)),
+    ])
+
+
 def rebuild_artifacts(repo_dir=None):
     repo_dir = repo_dir or os.path.dirname(os.path.abspath(__file__))
 
@@ -822,7 +936,10 @@ def rebuild_artifacts(repo_dir=None):
         root_name, root = read_nbt(f.read())
 
     hb0 = compound_get(root, "0")[1][1]
-    hb0[6] = build_duos_blind_barrel()
+    hb0[0] = build_duos_blind_barrel()
+    hb0[1] = build_duos_end_barrel()
+    for i in range(2, 8):
+        hb0[i] = _make_air_slot()
 
     mpk_block_tag = compound_get(hb0[8], "tag")
     mpk_bet = compound_get(mpk_block_tag, "BlockEntityTag")

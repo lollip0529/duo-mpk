@@ -137,7 +137,10 @@ class World:
         key = (dim, int(math.floor(x)), int(math.floor(y)), int(math.floor(z)))
         block_id = norm_block(block_id)
         if block_id == 'minecraft:air':
-            self.blocks.pop(key, None)
+            if dim == 'overworld' and int(math.floor(y)) < self.overworld_surface_y:
+                self.blocks[key] = 'minecraft:air'
+            else:
+                self.blocks.pop(key, None)
             self.block_nbt.pop(key, None)
         else:
             self.blocks[key] = block_id
@@ -633,15 +636,21 @@ class World:
                 ctxs = [dict(c, yaw=math.degrees(math.atan2(-(e.x - c['x']), e.z - c['z'])), pitch=0.0) for c in ctxs for e in self.select_entities(sel, c)]
                 idx += 4
             elif t == 'store':
-                mode, target, obj = toks[idx + 1], toks[idx + 3], toks[idx + 4]
-                def make_cb(m, tgt, o):
-                    def cb(c, res):
-                        val = (1 if res > 0 else 0) if m == 'success' else int(res)
-                        for nm in ([c['as'].name] if tgt == '@s' else [tgt]):
-                            self.set_score(nm, o, val)
-                    return cb
-                store_cb = make_cb(mode, target, obj)
-                idx += 5
+                mode, kind = toks[idx + 1], toks[idx + 2]
+                if kind == 'score':
+                    target, obj = toks[idx + 3], toks[idx + 4]
+                    def make_cb(m, tgt, o):
+                        def cb(c, res):
+                            val = (1 if res > 0 else 0) if m == 'success' else int(res)
+                            for nm in ([c['as'].name] if tgt == '@s' else [tgt]):
+                                self.set_score(nm, o, val)
+                        return cb
+                    store_cb = make_cb(mode, target, obj)
+                    idx += 5
+                else:
+                    ns, path = toks[idx + 3], toks[idx + 4]
+                    store_cb = (lambda n, p: (lambda c, res: self.set_storage(n, p, int(res))))(ns, path)
+                    idx += 7
             elif t in ('if', 'unless'):
                 neg = (t == 'unless')
                 sub = toks[idx + 1]
@@ -763,23 +772,16 @@ class World:
             return 1
         assert parts[1] == 'players'
         op = parts[2]
+        if op == 'get':
+            return self.get_score(self._resolve_score_targets(parts[3], ctx)[0], parts[4]) or 0
         if op == 'set':
-            tgts = self._resolve_score_targets(parts[3], ctx)
-            for t in tgts:
-                self.set_score(t, parts[4], int(parts[5]))
+            for t in self._resolve_score_targets(parts[3], ctx): self.set_score(t, parts[4], int(parts[5]))
         elif op == 'add':
-            tgts = self._resolve_score_targets(parts[3], ctx)
-            for t in tgts:
-                self.set_score(t, parts[4], (self.get_score(t, parts[4]) or 0) + int(parts[5]))
+            for t in self._resolve_score_targets(parts[3], ctx): self.set_score(t, parts[4], (self.get_score(t, parts[4]) or 0) + int(parts[5]))
         elif op == 'remove':
-            tgts = self._resolve_score_targets(parts[3], ctx)
-            for t in tgts:
-                self.set_score(t, parts[4], (self.get_score(t, parts[4]) or 0) - int(parts[5]))
+            for t in self._resolve_score_targets(parts[3], ctx): self.set_score(t, parts[4], (self.get_score(t, parts[4]) or 0) - int(parts[5]))
         elif op == 'reset':
-            if parts[3] == '*':
-                self.scores.get(parts[4], {}).clear()
-            else:
-                self.scores.get(parts[4], {}).pop(parts[3], None)
+            self.scores.get(parts[4], {}).clear() if parts[3] == '*' else self.scores.get(parts[4], {}).pop(parts[3], None)
         elif op == 'operation':
             t1s = self._resolve_score_targets(parts[3], ctx)
             o1, sym = parts[4], parts[5]
@@ -848,6 +850,7 @@ class World:
                 raw = ' '.join(toks[idx + 1:])
                 if raw == '[]': val = []
                 elif raw == '[{Slot:0b}]': val = [{'Slot': 0}]
+                elif raw.startswith('[{id:"lingering_potion"'): val = [{'id': 'minecraft:lingering_potion', 'Count': 1, 'tag': {}}]
                 elif raw.startswith('"') and raw.endswith('"'): val = raw[1:-1].replace('\\"', '"').replace('\\\\', '\\')
                 else: raise NotImplementedError(f'value: {raw}')
             elif toks[idx] == 'from' and toks[idx + 1] == 'storage':
