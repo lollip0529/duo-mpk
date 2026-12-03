@@ -396,6 +396,19 @@ class TestDuosBlind(unittest.TestCase):
         self.assertEqual(len(ow_portals), 6)
         self.assertTrue(all(y >= 73 for _, y, _ in ow_portals))
 
+    def test_skips_reblind_when_portal_already_on_surface(self):
+        forts = [(208, 128)]
+        spawners = [{'x': 220, 'y': 65, 'z': 140, 'mob': 'minecraft:blaze'}]
+        w, p_list = self._run_duos_blind(forts, spawners, overworld_surface_y=70, cave_exit_y=70)
+        self._assert_portal_and_players(w, p_list, (220, 65, 140))
+        pb = p_list[1]
+        self.assertEqual(pb.y, 70.0)
+        ow_portals = [(x, y, z) for (d, x, y, z), b in w.blocks.items() if d == 'overworld' and b == 'minecraft:nether_portal']
+        ow_obby = [(x, y, z) for (d, x, y, z), b in w.blocks.items() if d == 'overworld' and b == 'minecraft:obsidian']
+        self.assertEqual(len(ow_portals), 6)
+        # Only the 1 vanilla portal frame (14 obsidian), NOT a second duplicate portal
+        self.assertEqual(len(ow_obby), 14)
+
     def test_randomized_seeds_ring1_preference(self):
         rng = random.Random(2026)
         for seed_i in range(25):

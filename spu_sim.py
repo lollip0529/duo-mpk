@@ -4,8 +4,6 @@ import math
 import random
 import re
 
-
-
 def parse_snbt_list(s):
     i, n = 0, len(s)
 
@@ -431,9 +429,10 @@ class World:
                         if self.cave_exit_y is not None:
                             p.y = float(self.cave_exit_y)
                             ox, oy, oz = int(math.floor(p.x)), int(self.cave_exit_y), int(math.floor(p.z))
-                            for px in (ox, ox + 1):
-                                for py in (oy, oy + 1, oy + 2):
-                                    self.set_block('overworld', px, py, oz, 'minecraft:nether_portal')
+                            for px in range(ox - 1, ox + 3):
+                                for py in range(oy - 1, oy + 4):
+                                    is_inner = (ox <= px <= ox + 1 and oy <= py <= oy + 2)
+                                    self.set_block('overworld', px, py, oz, 'minecraft:nether_portal' if is_inner else 'minecraft:obsidian')
                         p.portal_cooldown = 10
                     else:
                         p.dim = 'the_nether'
