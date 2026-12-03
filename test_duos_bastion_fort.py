@@ -678,6 +678,41 @@ class TestDuosBastionFort(unittest.TestCase):
         ]
         self.assertEqual(names, ['{"text":"Lead"}', '{"text":"Lead"}', '{"text":"Wing"}', '{"text":"Wing"}'])
 
+        def _slot_map(container):
+            sub = duos_blind.compound_get(duos_blind.compound_get(duos_blind.compound_get(container, 'tag'), 'BlockEntityTag'), 'Items')[1][1]
+            return [
+                (duos_blind.compound_get(s, 'Slot')[1], duos_blind.compound_get(s, 'id')[1], duos_blind.compound_get(s, 'Count')[1])
+                for s in sub
+            ]
+
+        self.assertEqual(_slot_map(items[0]), [
+            (0, 'minecraft:iron_axe', 1),
+            (1, 'minecraft:iron_pickaxe', 1),
+            (2, 'minecraft:iron_shovel', 1),
+            (3, 'minecraft:oak_boat', 1),
+            (4, 'minecraft:soul_sand', 64),
+            (5, 'minecraft:gravel', 64),
+            (6, 'minecraft:splash_potion', 1),
+            (7, 'minecraft:ender_pearl', 16),
+            (8, 'minecraft:cooked_salmon', 5),
+            (9, 'minecraft:flint_and_steel', 1),
+        ])
+        self.assertEqual(_slot_map(items[1]), [
+            (0, 'minecraft:obsidian', 22),
+            (1, 'minecraft:ender_pearl', 8),
+            (2, 'minecraft:cooked_cod', 2),
+            (3, 'minecraft:splash_potion', 1),
+            (4, 'minecraft:potion', 1),
+            (5, 'minecraft:string', 64),
+            (6, 'minecraft:crafting_table', 1),
+            (7, 'minecraft:stick', 2),
+            (8, 'minecraft:oak_planks', 18),
+            (9, 'minecraft:lava_bucket', 1),
+            (10, 'minecraft:nether_bricks', 64),
+            (11, 'minecraft:crying_obsidian', 24),
+            (12, 'minecraft:glowstone_dust', 48),
+        ])
+
 
 if __name__ == '__main__':
     unittest.main()
