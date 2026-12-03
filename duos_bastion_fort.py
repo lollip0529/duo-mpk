@@ -82,6 +82,32 @@ TREASURE_ROTATIONS = (
     (270, 0, (-36, 53, -25), -90),
 )
 
+BRIDGE_SPAWN_LOCAL = (13, 14, 13)
+
+BRIDGE_EDITS = (
+    ((13, 14, 13), (13, 14, 13), "minecraft:basalt"),
+    ((13, 15, 13), (13, 16, 13), "minecraft:air"),
+    ((12, 14, 12), (12, 14, 12), "minecraft:gravel"),
+    ((12, 15, 12), (12, 15, 12), "minecraft:air"),
+    ((12, 16, 12), (12, 16, 12), "minecraft:dirt"),
+    ((11, 14, 10), (11, 16, 10), "minecraft:air"),
+    ((11, 16, 11), (11, 16, 11), "minecraft:air"),
+)
+
+BRIDGE_FINGERPRINT = (
+    ((11, 17, 17), "lantern"),
+    ((11, 18, 17), "chain"),
+    ((10, 22, 20), "lantern"),
+    ((9, 48, 4), "chest"),
+)
+
+BRIDGE_ROTATIONS = (
+    (0, (2, 24, -16), -45),
+    (90, (16, 24, 2), 45),
+    (180, (-2, 24, 16), 135),
+    (270, (-16, 24, -2), -135),
+)
+
 
 def _rot(pos, deg):
     x, y, z = pos
@@ -378,6 +404,15 @@ def build_duos_bastion_fort_commands():
         cmds.append(f"execute if score $$found db matches 1 if score $$btype db matches -1 at @e[tag=DM] {cond} run scoreboard players set $$rot db {rot_idx}")
         cmds.append(f"execute if score $$found db matches 1 if score $$btype db matches -1 at @e[tag=DM] {cond} run scoreboard players set $$btype db 3")
 
+    for rot_idx, (bdeg, _, _) in enumerate(BRIDGE_ROTATIONS):
+        checks = []
+        for lp, blk in BRIDGE_FINGERPRINT:
+            rx, ry, rz = _rot(lp, bdeg)
+            checks.append(f"if block ~{rx} ~{ry} ~{rz} {blk}")
+        cond = " ".join(checks)
+        cmds.append(f"execute if score $$found db matches 1 if score $$btype db matches -1 at @e[tag=DM] {cond} run scoreboard players set $$rot db {rot_idx}")
+        cmds.append(f"execute if score $$found db matches 1 if score $$btype db matches -1 at @e[tag=DM] {cond} run scoreboard players set $$btype db 4")
+
     for rot_idx, (_, _, _, _, lw_rel, rw_rel, _, _) in enumerate(STABLES_ROTATIONS):
         for rel in (lw_rel, rw_rel):
             cmds.append(
@@ -464,10 +499,36 @@ def build_duos_bastion_fort_commands():
             f"execute if score $$btype db matches 3 if score $$rot db matches {rot_idx} at @e[tag=DTW] run tp @a[tag=DW] ~{tx} ~{ty} ~{tz} {lead_yaw} 0"
         )
 
+    for rot_idx, (bdeg, lr_rel, lead_yaw) in enumerate(BRIDGE_ROTATIONS):
+        cmds.append(
+            f"execute if score $$btype db matches 4 if score $$rot db matches {rot_idx} at @e[tag=DM] run summon armor_stand ~{lr_rel[0]} ~{lr_rel[1]} ~{lr_rel[2]} {{Tags:[DBR],Marker:1b,Invisible:1b}}"
+        )
+        for p1, p2, bid in BRIDGE_EDITS:
+            short_bid = bid.replace("minecraft:", "")
+            r1 = _rot(p1, bdeg)
+            if p1 == p2:
+                cmds.append(
+                    f"execute if score $$btype db matches 4 if score $$rot db matches {rot_idx} at @e[tag=DBR] run setblock ~{r1[0]} ~{r1[1]} ~{r1[2]} {short_bid}"
+                )
+            else:
+                r2 = _rot(p2, bdeg)
+                cmds.append(
+                    f"execute if score $$btype db matches 4 if score $$rot db matches {rot_idx} at @e[tag=DBR] run fill ~{r1[0]} ~{r1[1]} ~{r1[2]} ~{r2[0]} ~{r2[1]} ~{r2[2]} {short_bid}"
+                )
+        sx, sy, sz = _rot(BRIDGE_SPAWN_LOCAL, bdeg)
+        tx, ty, tz = f"{sx + 0.5:g}", sy + 1, f"{sz + 0.5:g}"
+        cmds.append(
+            f"execute if score $$btype db matches 4 if score $$rot db matches {rot_idx} at @e[tag=DBR] run tp @a[tag=DL] ~{tx} ~{ty} ~{tz} {lead_yaw} 0"
+        )
+        cmds.append(
+            f"execute if score $$btype db matches 4 if score $$rot db matches {rot_idx} at @e[tag=DBR] run tp @a[tag=DW] ~{tx} ~{ty} ~{tz} {lead_yaw} 0"
+        )
+
     cmds += [
         'execute if score $$btype db matches 1 run tellraw @a [{"text":"[Duos] ","color":"gold"},{"text":"Stables: ","color":"green"},{"score":{"name":"BX","objective":"db"}}," ",{"score":{"name":"BZ","objective":"db"}}]',
         'execute if score $$btype db matches 2 run tellraw @a [{"text":"[Duos] ","color":"gold"},{"text":"Housing: ","color":"green"},{"score":{"name":"BX","objective":"db"}}," ",{"score":{"name":"BZ","objective":"db"}}]',
         'execute if score $$btype db matches 3 run tellraw @a [{"text":"[Duos] ","color":"gold"},{"text":"Treasure: ","color":"green"},{"score":{"name":"BX","objective":"db"}}," ",{"score":{"name":"BZ","objective":"db"}}]',
+        'execute if score $$btype db matches 4 run tellraw @a [{"text":"[Duos] ","color":"gold"},{"text":"Bridge: ","color":"green"},{"score":{"name":"BX","objective":"db"}}," ",{"score":{"name":"BZ","objective":"db"}}]',
         "execute if score $$found db matches 1 if score $$btype db matches -1 at @e[tag=DM] run fill ~-1 ~25 ~-1 ~1 ~25 ~1 blackstone",
         "execute if score $$found db matches 1 if score $$btype db matches -1 at @e[tag=DM] run fill ~-1 ~26 ~-1 ~1 ~28 ~1 air",
         "execute if score $$found db matches 1 if score $$btype db matches -1 at @e[tag=DM] run tp @a ~.5 ~26 ~.5",
@@ -483,6 +544,7 @@ def build_duos_bastion_fort_commands():
         "kill @e[tag=DSPAWN]",
         "kill @e[tag=DHWB]",
         "kill @e[tag=DTW]",
+        "kill @e[tag=DBR]",
         "execute in the_nether run forceload remove all",
         "scoreboard objectives remove db",
         "scoreboard objectives remove dbx",
