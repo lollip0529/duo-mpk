@@ -40,11 +40,14 @@ class TestDuosBlind(unittest.TestCase):
         self.assertEqual(duos_blind.write_nbt(root_name, root), raw)
 
         hb0 = duos_blind.compound_get(root, '0')[1][1]
-        # Slot 0 is Duos Blind, slot 1 is Duos End, slots 2-7 are empty, slot 8 is MPK
-        for empty_slot in range(2, 8):
+        for empty_slot in range(3, 8):
             self.assertEqual(duos_blind.compound_get(hb0[empty_slot], 'id')[1], 'minecraft:air')
 
-        for slot_idx, expected_name in ((0, '{"text":"Duos Blind"}'), (1, '{"text":"Duos End"}')):
+        for slot_idx, expected_name in (
+            (0, '{"text":"Duos Blind"}'),
+            (1, '{"text":"Duos End"}'),
+            (2, '{"text":"Duos Bastion-Fort"}'),
+        ):
             barrel = hb0[slot_idx]
             self.assertEqual(duos_blind.compound_get(barrel, 'id')[1], 'minecraft:barrel')
             btag = duos_blind.compound_get(barrel, 'tag')
