@@ -154,6 +154,48 @@ class BastionWorld(World):
             wp = _add(origin, _rot(lp, bdeg))
             self.set_block('the_nether', wp[0], wp[1], wp[2], bid)
 
+    def place_bridge_platform_spawner(self, sx, sy, sz, front=(1, 0), v18_nbt=False):
+        fx, fz = front
+        rx, rz = -fz, fx
+        dim = 'the_nether'
+
+        def pt(df, dy, ds):
+            return (sx + fx * df + rx * ds, sy + dy, sz + fz * df + rz * ds)
+
+        for df in range(-2, 4):
+            for ds in range(-2, 3):
+                self.set_block(dim, *pt(df, -2, ds), 'minecraft:nether_bricks')
+        for df in (4, 5):
+            for ds in (-2, 2):
+                self.set_block(dim, *pt(df, -2, ds), 'minecraft:nether_bricks')
+        for df in range(-2, 3):
+            for ds in range(-2, 3):
+                self.set_block(dim, *pt(df, -1, ds), 'minecraft:nether_bricks')
+        for df in (3, 4, 5):
+            for ds in (-2, 2):
+                self.set_block(dim, *pt(df, -1, ds), 'minecraft:nether_bricks')
+        for ds in range(-3, 4):
+            self.set_block(dim, *pt(-3, 0, ds), 'minecraft:nether_bricks')
+            self.set_block(dim, *pt(-3, 1, ds), 'minecraft:nether_brick_fence')
+        for df in range(-3, 3):
+            for ds in (-3, 3):
+                self.set_block(dim, *pt(df, 0, ds), 'minecraft:nether_bricks')
+                self.set_block(dim, *pt(df, 1, ds), 'minecraft:nether_brick_fence')
+        for df in (2, 3):
+            for ds in (-2, 2):
+                self.set_block(dim, *pt(df, 0, ds), 'minecraft:nether_bricks')
+        for ds in (-2, 2):
+            self.set_block(dim, *pt(2, 1, ds), 'minecraft:nether_brick_fence')
+        for ds in range(-2, 3):
+            self.set_block(dim, *pt(-3, 2, ds), 'minecraft:nether_brick_fence')
+        for ds in range(-1, 2):
+            self.set_block(dim, *pt(-3, 3, ds), 'minecraft:nether_brick_fence')
+        self.set_block(dim, sx, sy, sz, 'minecraft:spawner')
+        self.block_nbt[(dim, sx, sy, sz)] = (
+            {'SpawnData': {'entity': {'id': 'minecraft:blaze'}}}
+            if v18_nbt else {'SpawnData': {'id': 'minecraft:blaze'}}
+        )
+
     def fill_bad_gap(self, bx, bz, bdeg):
         sw_deg = (bdeg + 270) % 360
         for rel in ((-18, -1, 47), (-18, -1, 15)):
@@ -326,7 +368,7 @@ class TestDuosBastionFort(unittest.TestCase):
             (13, 134, -40),
         ])
 
-    def _run_case(self, bastions, forts, stables_specs=(), housing_specs=(), treasure_specs=(), bridge_specs=(), version='1.16', async_chunks=False, seed=0):
+    def _run_case(self, bastions, forts, stables_specs=(), housing_specs=(), treasure_specs=(), bridge_specs=(), spawner_specs=None, version='1.16', async_chunks=False, seed=0):
         random.seed(seed)
         w = BastionWorld(bastions=bastions, forts=forts, version=version, async_chunks=async_chunks)
         for bx, bz, bdeg in stables_specs:
@@ -338,6 +380,12 @@ class TestDuosBastionFort(unittest.TestCase):
             w.place_treasure_pieces(bx, bz, bdeg)
         for bx, bz, bdeg in bridge_specs:
             w.place_bridge_pieces(bx, bz, bdeg)
+        if spawner_specs is None:
+            for fx, fz in forts:
+                w.place_bridge_platform_spawner(fx + 6, 77, fz + 6, front=(1, 0), v18_nbt=(version == '1.19'))
+        else:
+            for sp in spawner_specs:
+                w.place_bridge_platform_spawner(**sp)
         p_lead = Entity('player', 'overworld', 0.0, 64.0, 0.0, name='LeadHost')
         p_wing = Entity('player', 'overworld', 2.0, 64.0, 0.0, name='WingJoiner')
         w.entities.extend([p_lead, p_wing])
@@ -712,6 +760,85 @@ class TestDuosBastionFort(unittest.TestCase):
             (11, 'minecraft:crying_obsidian', 24),
             (12, 'minecraft:glowstone_dust', 48),
         ])
+        self.assertEqual(_slot_map(items[2]), [
+            (0, 'minecraft:stone_axe', 1),
+            (1, 'minecraft:stone_pickaxe', 1),
+            (2, 'minecraft:stone_shovel', 1),
+            (3, 'minecraft:oak_boat', 1),
+            (4, 'minecraft:netherrack', 12),
+            (5, 'minecraft:lava_bucket', 1),
+        ])
+        self.assertEqual(_slot_map(items[3]), [
+            (0, 'minecraft:blaze_rod', 4),
+            (1, 'minecraft:oak_planks', 38),
+            (2, 'minecraft:cooked_porkchop', 3),
+            (3, 'minecraft:cooked_mutton', 2),
+            (4, 'minecraft:cooked_beef', 3),
+            (5, 'minecraft:nether_bricks', 37),
+            (6, 'minecraft:gravel', 4),
+        ])
+
+    def test_gear_book_applies_post_bastion_only_to_lead_and_shield_to_wing(self):
+        cmds = dbf.build_duos_bastion_fort_gear_commands()
+        for c in cmds:
+            self.assertLessEqual(len(c), 256, f'gear page too long ({len(c)}): {c}')
+        self.assertTrue(any('effect give @a[tag=DL' in c and 'fire_resistance' in c for c in cmds))
+        self.assertFalse(any('effect give @a ' in c for c in cmds))
+        self.assertTrue(any('effect clear @a[tag=DW] fire_resistance' in c for c in cmds))
+        self.assertTrue(any('replaceitem entity @a[tag=DW] weapon.offhand shield' in c for c in cmds))
+        self.assertTrue(any('item replace entity @a[tag=DW] weapon.offhand with shield' in c for c in cmds))
+
+    def test_wing_blaze_spawner_mined_and_spawn_all_four_orientations(self):
+        for front in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            with self.subTest(front=front):
+                bx, bz = 192, 160
+                fx, fz = 304, 224
+                sx, sy, sz = fx + 8, 77, fz + 8
+                w, lead, wing = self._run_case(
+                    bastions=[(bx, bz)],
+                    forts=[(fx, fz)],
+                    housing_specs=[(bx, bz, 0)],
+                    spawner_specs=[{'sx': sx, 'sy': sy, 'sz': sz, 'front': front}],
+                )
+                dfx, dfz = front
+                rx, rz = -dfz, dfx
+                pt = lambda df, dy, ds: (sx + dfx * df + rx * ds, sy + dy, sz + dfz * df + rz * ds)
+
+                self.assertEqual(w.get_block('the_nether', sx, sy, sz), 'minecraft:spawner')
+                self.assertEqual(w.get_block('the_nether', sx, sy - 1, sz), 'minecraft:nether_bricks')
+                for df in range(-2, 5):
+                    for ds in range(-2, 3):
+                        if (df, ds) == (0, 0):
+                            continue
+                        self.assertEqual(w.get_block('the_nether', *pt(df, -1, ds)), 'minecraft:air', f'not mined at {(df, -1, ds)}')
+                for ds in (-2, 2):
+                    self.assertEqual(w.get_block('the_nether', *pt(5, -1, ds)), 'minecraft:nether_bricks')
+                for df in (2, 3):
+                    for ds in (-2, 2):
+                        self.assertEqual(w.get_block('the_nether', *pt(df, 0, ds)), 'minecraft:air')
+                self.assertEqual(w.get_block('the_nether', *pt(-3, 0, 0)), 'minecraft:nether_bricks')
+                self.assertEqual(w.get_block('the_nether', *pt(-3, 1, 0)), 'minecraft:nether_brick_fence')
+                self.assertEqual(w.get_block('the_nether', *pt(3, -2, 0)), 'minecraft:nether_bricks')
+
+                wx, wy, wz = pt(3, -1, 0)
+                self.assertEqual(wing.dim, 'the_nether')
+                self.assertEqual((wing.x, wing.y, wing.z), (wx + 0.5, float(wy), wz + 0.5))
+                self.assertEqual(wing.gamemode, 'survival')
+
+                h_info = _expected_housing_coords(bx, bz, 0)
+                self.assertEqual((lead.x, lead.y, lead.z), h_info['spawn'])
+
+    def test_skips_fortress_without_valid_blaze_spawner(self):
+        w, lead, wing = self._run_case(
+            bastions=[(160, 160), (-560, 160)],
+            forts=[(288, 160), (-720, 160)],
+            stables_specs=[(160, 160, 0), (-560, 160, 90)],
+            spawner_specs=[{'sx': -712, 'sy': 74, 'sz': 168, 'front': (0, -1)}],
+            seed=11,
+        )
+        sides = _expected_side_coords(-560, 160, 90)
+        self.assertIn((lead.x, lead.y, lead.z), {sides['left']['spawn'], sides['right']['spawn']})
+        self.assertEqual((wing.x, wing.y, wing.z), (-711.5, 73.0, 165.5))
 
 
 if __name__ == '__main__':
