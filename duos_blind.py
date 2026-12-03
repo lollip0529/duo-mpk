@@ -935,10 +935,13 @@ def rebuild_artifacts(repo_dir=None):
     with open(hotbar_path, "rb") as f:
         root_name, root = read_nbt(f.read())
 
+    import duos_bastion_fort
+
     hb0 = compound_get(root, "0")[1][1]
     hb0[0] = build_duos_blind_barrel()
     hb0[1] = build_duos_end_barrel()
-    for i in range(2, 8):
+    hb0[2] = duos_bastion_fort.build_duos_bastion_fort_barrel()
+    for i in range(3, 8):
         hb0[i] = _make_air_slot()
 
     mpk_block_tag = compound_get(hb0[8], "tag")
