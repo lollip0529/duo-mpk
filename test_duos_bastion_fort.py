@@ -111,6 +111,25 @@ class BastionWorld(World):
             wp = _add(origin, _rot(lp, wb_deg))
             self.set_block('the_nether', wp[0], wp[1], wp[2], bid)
 
+    def place_treasure_pieces(self, bx, bz, bdeg):
+        sp = _rot((18, 7, 26), bdeg)
+        ch = _rot((18, 8, 26), bdeg)
+        self.set_block('the_nether', bx + sp[0], 33 + sp[1], bz + sp[2], 'minecraft:spawner')
+        self.set_block('the_nether', bx + ch[0], 33 + ch[1], bz + ch[2], 'minecraft:chain')
+        tw_rel = _rot((25, 53, -36), bdeg)
+        tw_deg = (bdeg + 90) % 360
+        origin = (bx + tw_rel[0], 33 + tw_rel[1], bz + tw_rel[2])
+        for lp, bid in (
+            ((12, 0, 2), 'minecraft:lantern'),
+            ((12, 0, 11), 'minecraft:lantern'),
+            ((13, 1, 7), 'minecraft:air'),
+            ((13, 2, 7), 'minecraft:polished_blackstone_bricks'),
+            ((11, 2, 6), 'minecraft:polished_blackstone_bricks'),
+            ((12, 3, 5), 'minecraft:polished_blackstone_bricks'),
+        ):
+            wp = _add(origin, _rot(lp, tw_deg))
+            self.set_block('the_nether', wp[0], wp[1], wp[2], bid)
+
     def fill_bad_gap(self, bx, bz, bdeg):
         sw_deg = (bdeg + 270) % 360
         for rel in ((-18, -1, 47), (-18, -1, 15)):
@@ -217,6 +236,23 @@ def _expected_housing_coords(bx, bz, bdeg):
     }
 
 
+def _expected_treasure_coords(bx, bz, bdeg):
+    tw_rel = _rot((25, 53, -36), bdeg)
+    tw_deg = (bdeg + 90) % 360
+    orig = _add((bx, 33, bz), tw_rel)
+    spawn_blk = _add(orig, _rot(dbf.TREASURE_SPAWN_LOCAL, tw_deg))
+    edits = {
+        _add(orig, _rot(lp, tw_deg)): bid
+        for lp, bid in dbf.TREASURE_EDITS
+    }
+    return {
+        'origin': orig,
+        'spawn': (spawn_blk[0] + 0.5, spawn_blk[1] + 1.0, spawn_blk[2] + 0.5),
+        'floor': spawn_blk,
+        'edits': edits,
+    }
+
+
 class TestDuosBastionFort(unittest.TestCase):
     def test_command_page_lengths(self):
         cmds = dbf.build_duos_bastion_fort_commands()
@@ -245,7 +281,7 @@ class TestDuosBastionFort(unittest.TestCase):
             (13, 134, -40),
         ])
 
-    def _run_case(self, bastions, forts, stables_specs=(), housing_specs=(), version='1.16', async_chunks=False, seed=0):
+    def _run_case(self, bastions, forts, stables_specs=(), housing_specs=(), treasure_specs=(), version='1.16', async_chunks=False, seed=0):
         random.seed(seed)
         w = BastionWorld(bastions=bastions, forts=forts, version=version, async_chunks=async_chunks)
         for bx, bz, bdeg in stables_specs:
@@ -253,6 +289,8 @@ class TestDuosBastionFort(unittest.TestCase):
             w.fill_bad_gap(bx, bz, bdeg)
         for bx, bz, bdeg in housing_specs:
             w.place_housing_wall_base(bx, bz, bdeg)
+        for bx, bz, bdeg in treasure_specs:
+            w.place_treasure_pieces(bx, bz, bdeg)
         p_lead = Entity('player', 'overworld', 0.0, 64.0, 0.0, name='LeadHost')
         p_wing = Entity('player', 'overworld', 2.0, 64.0, 0.0, name='WingJoiner')
         w.entities.extend([p_lead, p_wing])
@@ -260,6 +298,64 @@ class TestDuosBastionFort(unittest.TestCase):
         w.storage['pk']['I'] = [dbf.build_duos_bastion_fort_commands()]
         w.run_spu()
         return w, p_lead, p_wing
+
+    def test_treasure_rot180_matches_reference_world_coordinates(self):
+        info = _expected_treasure_coords(0, 0, 180)
+        d = info['floor']
+        self.assertEqual((d[0], d[1] + 95, d[2]), (-18, 182, 23))
+        dirt = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:dirt')
+        air = sorted((p[0], p[1] + 95, p[2]) for p, b in info['edits'].items() if b == 'minecraft:air')
+        self.assertEqual(dirt, [
+            (-20, 184, 24),
+            (-19, 183, 25),
+            (-19, 184, 23),
+            (-19, 185, 24),
+        ])
+        self.assertEqual(air, [
+            (-18, 183, 23),
+            (-18, 184, 23),
+        ])
+
+    def test_all_four_treasure_rotations_apply_edits_and_spawn(self):
+        cases = [
+            (0, 192, 160, 288, 224),
+            (90, -240, 192, -160, 272),
+            (180, -192, -208, -112, -288),
+            (270, 224, -192, 320, -112),
+        ]
+        for bdeg, bx, bz, fx, fz in cases:
+            with self.subTest(bdeg=bdeg, bx=bx, bz=bz):
+                w, lead, _ = self._run_case(
+                    bastions=[(bx, bz)],
+                    forts=[(fx, fz)],
+                    treasure_specs=[(bx, bz, bdeg)],
+                    seed=30 + bdeg,
+                )
+                self.assertEqual(lead.dim, 'the_nether')
+                self.assertEqual(lead.gamemode, 'survival')
+                self.assertEqual(w.structure_loads, [])
+                info = _expected_treasure_coords(bx, bz, bdeg)
+                self.assertEqual((lead.x, lead.y, lead.z), info['spawn'])
+                self.assertEqual(w.get_block('the_nether', *info['floor']), 'minecraft:polished_blackstone_bricks')
+                self.assertEqual(w.get_block('the_nether', info['floor'][0], info['floor'][1] + 1, info['floor'][2]), 'minecraft:air')
+                self.assertEqual(w.get_block('the_nether', info['floor'][0], info['floor'][1] + 2, info['floor'][2]), 'minecraft:air')
+                for pos, expected_bid in info['edits'].items():
+                    self.assertEqual(w.get_block('the_nether', *pos), expected_bid, f'mismatch at {pos}')
+                self.assertEqual([e for e in w.entities if e.alive and e.etype != 'player'], [])
+                self.assertEqual(w.forceloaded['the_nether'], set())
+                self.assertTrue(any('Treasure' in m for m in w.messages))
+
+    def test_treasure_119_async_chunks(self):
+        bx, bz, bdeg = 176, -224, 180
+        w, lead, _ = self._run_case(
+            bastions=[(bx, bz)],
+            forts=[(bx + 144, bz + 112)],
+            treasure_specs=[(bx, bz, bdeg)],
+            version='1.19',
+            async_chunks=True,
+        )
+        info = _expected_treasure_coords(bx, bz, bdeg)
+        self.assertEqual((lead.x, lead.y, lead.z), info['spawn'])
 
     def test_housing_rot180_matches_reference_world_coordinates(self):
         info = _expected_housing_coords(0, 0, 180)
