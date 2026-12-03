@@ -56,7 +56,7 @@ class TestDuosBlind(unittest.TestCase):
             duos_blind.compound_get(duos_blind.compound_get(duos_blind.compound_get(it, 'tag'), 'display'), 'Name')[1]
             for it in items[:4]
         ]
-        self.assertEqual(names, ['{"text":"doogile"}', '{"text":"doogile"}', '{"text":"bbiddd"}', '{"text":"bbiddd"}'])
+        self.assertEqual(names, ['{"text":"Lead"}', '{"text":"Lead"}', '{"text":"Wing"}', '{"text":"Wing"}'])
 
         # Slot 8 command block matches mpk.py
         mpk_cmd = duos_blind.compound_get(duos_blind.compound_get(duos_blind.compound_get(hb0[8], 'tag'), 'BlockEntityTag'), 'Command')[1]
@@ -66,19 +66,19 @@ class TestDuosBlind(unittest.TestCase):
         w = World()
         _load_spu_programs(w)
         w.add_forceload('overworld', 0, 0)
-        # Both players standing on the EXACT same block (stress-tests spectator isolation!)
-        p_doog = Entity('player', 'overworld', 2.0, 64.0, 2.0, name='doogile')
-        p_bbid = Entity('player', 'overworld', 2.0, 64.0, 2.0, name='bbiddd')
-        p_doog.inventory = [{'id': 'minecraft:dirt', 'Count': 1}]
-        p_bbid.inventory = [{'id': 'minecraft:stone', 'Count': 1}]
-        w.entities.extend([p_doog, p_bbid])
+        # Both players standing on the EXACT same block (host = first joined, LAN joiner = second)
+        p_lead = Entity('player', 'overworld', 2.0, 64.0, 2.0, name='HostPlayer')
+        p_wing = Entity('player', 'overworld', 2.0, 64.0, 2.0, name='LanJoiner')
+        p_lead.inventory = [{'id': 'minecraft:dirt', 'Count': 1}]
+        p_wing.inventory = [{'id': 'minecraft:stone', 'Count': 1}]
+        w.entities.extend([p_lead, p_wing])
 
-        # Test display.Name for doogile and BlockEntityTag.CustomName (CTRL+pick-block) for bbiddd
+        # Test display.Name for Lead and BlockEntityTag.CustomName (CTRL+pick-block) for Wing
         barrel_items = [
             {
                 'Slot': 0, 'id': 'minecraft:chest', 'Count': 1,
                 'tag': {
-                    'display': {'Name': '{"text":"doogile"}'},
+                    'display': {'Name': '{"text":"Lead"}'},
                     'BlockEntityTag': {'Items': [{'Slot': 0, 'id': 'minecraft:iron_axe', 'Count': 1}]},
                 },
             },
@@ -86,7 +86,7 @@ class TestDuosBlind(unittest.TestCase):
                 'Slot': 1, 'id': 'minecraft:white_shulker_box', 'Count': 1,
                 'tag': {
                     'BlockEntityTag': {
-                        'CustomName': '{"text":"doogile"}',
+                        'CustomName': '{"text":"Lead"}',
                         'Items': [
                             {'Slot': 0, 'id': 'minecraft:obsidian', 'Count': 22},
                             {'Slot': 1, 'id': 'minecraft:soul_sand', 'Count': 64},
@@ -98,7 +98,7 @@ class TestDuosBlind(unittest.TestCase):
                 'Slot': 2, 'id': 'minecraft:chest', 'Count': 1,
                 'tag': {
                     'BlockEntityTag': {
-                        'CustomName': '{"text":"bbiddd"}',
+                        'CustomName': '{"text":"Wing"}',
                         'Items': [{'Slot': 0, 'id': 'minecraft:ender_pearl', 'Count': 16}],
                     },
                 },
@@ -106,7 +106,7 @@ class TestDuosBlind(unittest.TestCase):
             {
                 'Slot': 3, 'id': 'minecraft:white_shulker_box', 'Count': 1,
                 'tag': {
-                    'display': {'Name': '{"text":"bbiddd"}'},
+                    'display': {'Name': '{"text":"Wing"}'},
                     'BlockEntityTag': {
                         'Items': [
                             {'Slot': 0, 'id': 'minecraft:blaze_rod', 'Count': 7},
@@ -129,14 +129,14 @@ class TestDuosBlind(unittest.TestCase):
         w.storage['pk']['I'] = [seq0] + main_seqs[1:5] + [main_seqs[12]]
         w.run_spu()
 
-        doog_ids = [it['id'] for it in p_doog.inventory]
-        bbid_ids = [it['id'] for it in p_bbid.inventory]
-        self.assertEqual(doog_ids[0], 'minecraft:iron_axe')
-        self.assertEqual(set(doog_ids), {'minecraft:iron_axe', 'minecraft:obsidian', 'minecraft:soul_sand'})
-        self.assertEqual(bbid_ids[0], 'minecraft:ender_pearl')
-        self.assertEqual(set(bbid_ids), {'minecraft:ender_pearl', 'minecraft:blaze_rod', 'minecraft:crossbow'})
-        self.assertEqual(p_doog.gamemode, 'survival')
-        self.assertEqual(p_bbid.gamemode, 'survival')
+        lead_ids = [it['id'] for it in p_lead.inventory]
+        wing_ids = [it['id'] for it in p_wing.inventory]
+        self.assertEqual(lead_ids[0], 'minecraft:iron_axe')
+        self.assertEqual(set(lead_ids), {'minecraft:iron_axe', 'minecraft:obsidian', 'minecraft:soul_sand'})
+        self.assertEqual(wing_ids[0], 'minecraft:ender_pearl')
+        self.assertEqual(set(wing_ids), {'minecraft:ender_pearl', 'minecraft:blaze_rod', 'minecraft:crossbow'})
+        self.assertEqual(p_lead.gamemode, 'survival')
+        self.assertEqual(p_wing.gamemode, 'survival')
 
     def test_solo_preset_inventory_unchanged(self):
         w = World()
@@ -171,7 +171,7 @@ class TestDuosBlind(unittest.TestCase):
         self.assertEqual(set(ids), {'minecraft:iron_pickaxe', 'minecraft:gravel', 'minecraft:string'})
         self.assertEqual(p.gamemode, 'survival')
 
-    def _run_duos_blind(self, forts, spawners, players=('doogile', 'bbiddd'), version='1.16',
+    def _run_duos_blind(self, forts, spawners, players=('HostPlayer', 'LanJoiner'), version='1.16',
                         async_chunks=False, lava_ocean=False, overworld_surface_y=70,
                         overworld_ocean=False, cave_exit_y=None):
         w = World(forts=forts, spawners=spawners, version=version, async_chunks=async_chunks,
@@ -179,28 +179,23 @@ class TestDuosBlind(unittest.TestCase):
                   overworld_ocean=overworld_ocean, cave_exit_y=cave_exit_y)
         _load_spu_programs(w)
         w.storage['pk']['T'] = ['minecraft:iron_sword']
-        p_map = {}
+        p_list = []
         for nm in players:
             p = Entity('player', 'overworld', 0.0, 64.0, 0.0, name=nm)
             w.entities.append(p)
-            p_map[nm] = p
+            p_list.append(p)
         w.storage['pk']['I'] = [duos_blind.build_duos_blind_commands()]
         w.run_spu()
-        return w, p_map
+        return w, p_list
 
-    def _assert_portal_and_players(self, w, p_map, spawner_xyz):
+    def _assert_portal_and_players(self, w, p_list, spawner_xyz):
         sx, sy, sz = spawner_xyz
-        # Blaze spawner itself must be untouched
         self.assertEqual(w.get_block('the_nether', sx, sy, sz), 'minecraft:spawner')
-        # Portal blocks must exist near spawner
         portal_blocks = [(x, y, z) for (d, x, y, z), b in w.blocks.items() if d == 'the_nether' and b == 'minecraft:nether_portal']
         self.assertEqual(len(portal_blocks), 6, 'expected 2x3 lit nether portal')
-        # No cloned spawner residue above roof
         roof_spawners = [(x, y, z) for (d, x, y, z), b in w.blocks.items() if d == 'the_nether' and b == 'minecraft:spawner' and y >= 128]
         self.assertEqual(roof_spawners, [])
-        # Forceloads cleaned up
         self.assertEqual(w.forceloaded['the_nether'], set())
-        # No leftover armor stands
         leftover = [e for e in w.entities if e.alive and e.etype == 'armor_stand']
         self.assertEqual(leftover, [])
 
@@ -209,24 +204,23 @@ class TestDuosBlind(unittest.TestCase):
         pz = portal_blocks[0][2]
         self.assertLessEqual(math.hypot(px - sx, pz - sz), 12.0)
 
-        if 'bbiddd' in p_map:
-            pb = p_map['bbiddd']
-            self.assertEqual(pb.dim, 'overworld')
-            self.assertAlmostEqual(pb.x, (px + 0.5) * 8, delta=48)
-            self.assertAlmostEqual(pb.z, (pz + 0.5) * 8, delta=48)
-            self.assertEqual(pb.gamemode, 'survival')
-
-        if 'doogile' in p_map:
-            pd = p_map['doogile']
+        if len(p_list) >= 1:
+            pd = p_list[0]
             self.assertEqual(pd.dim, 'the_nether')
             self.assertAlmostEqual(pd.x, px + 0.5, delta=0.1)
             self.assertAlmostEqual(pd.y, py, delta=0.1)
             self.assertAlmostEqual(pd.z, pz + 1.5, delta=0.1)
-            # Standing on solid block, air at feet & head, clear of portal
             self.assertNotIn(w.get_block('the_nether', pd.x, pd.y - 1, pd.z), ('minecraft:air', 'minecraft:lava'))
             self.assertEqual(w.get_block('the_nether', pd.x, pd.y, pd.z), 'minecraft:air')
             self.assertEqual(w.get_block('the_nether', pd.x, pd.y + 1, pd.z), 'minecraft:air')
             self.assertEqual(pd.gamemode, 'survival')
+
+        if len(p_list) >= 2:
+            pb = p_list[1]
+            self.assertEqual(pb.dim, 'overworld')
+            self.assertAlmostEqual(pb.x, (px + 0.5) * 8, delta=48)
+            self.assertAlmostEqual(pb.z, (pz + 0.5) * 8, delta=48)
+            self.assertEqual(pb.gamemode, 'survival')
 
     def test_prefers_ring1_over_closer_non_ring1(self):
         # Fortress A at (48, 48) [r=68, NOT ring 1], Fortress B at (192, -160) [r=250, ring 1!]
@@ -271,9 +265,9 @@ class TestDuosBlind(unittest.TestCase):
     def test_single_player_online_variants_never_hang(self):
         forts = [(208, 128)]
         spawners = [{'x': 220, 'y': 65, 'z': 140, 'mob': 'minecraft:blaze'}]
-        for players in (('bbiddd',), ('doogile',), ('other',)):
-            w, p_map = self._run_duos_blind(forts, spawners, players=players)
-            self._assert_portal_and_players(w, p_map, (220, 65, 140))
+        for players in (('SoloHost',), ('Alice', 'Bob'), ('Bob', 'Alice')):
+            w, p_list = self._run_duos_blind(forts, spawners, players=players)
+            self._assert_portal_and_players(w, p_list, (220, 65, 140))
 
     def test_end_to_end_from_hotbar_nbt_barrel(self):
         def nbt_to_py(node):
@@ -299,35 +293,38 @@ class TestDuosBlind(unittest.TestCase):
         )
         _load_spu_programs(w)
         w.add_forceload('overworld', 0, 0)
-        p_doog = Entity('player', 'overworld', 1.0, 64.0, 1.0, name='doogile')
-        p_bbid = Entity('player', 'overworld', 1.0, 64.0, 1.0, name='bbiddd')
-        w.entities.extend([p_doog, p_bbid])
+        p_lead = Entity('player', 'overworld', 1.0, 64.0, 1.0, name='AnyHost')
+        p_wing = Entity('player', 'overworld', 1.0, 64.0, 1.0, name='AnyJoiner')
+        w.entities.extend([p_lead, p_wing])
         w.entities.append(Entity('item', 'overworld', 5.0, 64.0, 1.0, nbt={'Item': barrel_py}))
 
         main_seqs = parse_snbt_list(mpk.MAIN_PROGRAM)
         seq0 = [c for c in main_seqs[0] if not any(c.startswith(p) for p in ('data modify storage pg', 'execute at @e[tag=V]', 'execute at @e[tag=C]', 'kill @e[tag=C]', 'execute store success score ?'))]
-        # Run unpack -> per-player items -> gamemode -> AUTO books -> cleanup
         w.storage['pk']['I'] = [seq0] + main_seqs[1:5] + [main_seqs[12], main_seqs[13], main_seqs[14]]
         w.run_spu()
 
         def total_count(inv, item_id):
             return sum(it['Count'] for it in inv if it['id'] == item_id)
 
-        self.assertEqual(total_count(p_doog.inventory, 'minecraft:blaze_rod'), 6)
-        self.assertEqual(total_count(p_doog.inventory, 'minecraft:ender_pearl'), 20)
-        self.assertEqual(total_count(p_bbid.inventory, 'minecraft:blaze_rod'), 1)
-        bbid_ids = {it['id'] for it in p_bbid.inventory}
+        self.assertEqual(total_count(p_lead.inventory, 'minecraft:blaze_rod'), 6)
+        self.assertEqual(total_count(p_lead.inventory, 'minecraft:ender_pearl'), 20)
+        self.assertEqual(total_count(p_lead.inventory, 'minecraft:oak_log'), 14)
+        self.assertEqual(total_count(p_wing.inventory, 'minecraft:blaze_rod'), 1)
+        wing_ids = {it['id'] for it in p_wing.inventory}
         for req in ('minecraft:stone_axe', 'minecraft:stone_pickaxe', 'minecraft:stone_shovel',
-                    'minecraft:shield', 'minecraft:gravel', 'minecraft:soul_sand', 'minecraft:cooked_salmon'):
-            self.assertIn(req, bbid_ids)
-        self._assert_portal_and_players(w, {'doogile': p_doog, 'bbiddd': p_bbid}, (-185, 70, 205))
+                    'minecraft:shield', 'minecraft:gravel', 'minecraft:soul_sand',
+                    'minecraft:cooked_salmon', 'minecraft:lava_bucket'):
+            self.assertIn(req, wing_ids)
+        self._assert_portal_and_players(w, [p_lead, p_wing], (-185, 70, 205))
+        self.assertNotIn('DL', p_lead.tags)
+        self.assertNotIn('DW', p_wing.tags)
 
     def test_forces_overworld_surface_from_cave_exit(self):
         forts = [(208, 128)]
         spawners = [{'x': 220, 'y': 65, 'z': 140, 'mob': 'minecraft:blaze'}]
-        w, p_map = self._run_duos_blind(forts, spawners, overworld_surface_y=70, cave_exit_y=25)
-        self._assert_portal_and_players(w, p_map, (220, 65, 140))
-        pb = p_map['bbiddd']
+        w, p_list = self._run_duos_blind(forts, spawners, overworld_surface_y=70, cave_exit_y=25)
+        self._assert_portal_and_players(w, p_list, (220, 65, 140))
+        pb = p_list[1]
         self.assertEqual(pb.y, 70.0)
         self.assertNotIn(w.get_block('overworld', pb.x, pb.y - 1, pb.z), ('minecraft:air', 'minecraft:water', 'minecraft:lava'))
         self.assertEqual(w.get_block('overworld', pb.x, pb.y, pb.z), 'minecraft:air')
@@ -338,9 +335,9 @@ class TestDuosBlind(unittest.TestCase):
     def test_forces_overworld_surface_over_ocean(self):
         forts = [(208, 128)]
         spawners = [{'x': 220, 'y': 65, 'z': 140, 'mob': 'minecraft:blaze'}]
-        w, p_map = self._run_duos_blind(forts, spawners, overworld_ocean=True, cave_exit_y=30)
-        self._assert_portal_and_players(w, p_map, (220, 65, 140))
-        pb = p_map['bbiddd']
+        w, p_list = self._run_duos_blind(forts, spawners, overworld_ocean=True, cave_exit_y=30)
+        self._assert_portal_and_players(w, p_list, (220, 65, 140))
+        pb = p_list[1]
         self.assertEqual(pb.y, 73.0)
         self.assertNotIn(w.get_block('overworld', pb.x, pb.y - 1, pb.z), ('minecraft:air', 'minecraft:water', 'minecraft:lava'))
         ow_portals = [(x, y, z) for (d, x, y, z), b in w.blocks.items() if d == 'overworld' and b == 'minecraft:nether_portal']
