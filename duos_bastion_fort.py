@@ -29,6 +29,40 @@ STABLES_ROTATIONS = (
     (270, 180, "CLOCKWISE_180", (16, -1, 16), (47, -1, 18), (15, -1, 18), (-15, 0, -15, 0, 23, 0), 180),
 )
 
+HOUSING_SPAWN_LOCAL = (5, 4, 11)
+
+HOUSING_EDITS = (
+    ((5, 3, 11), (5, 3, 11), "minecraft:dirt"),
+    ((3, 4, 11), (4, 4, 11), "minecraft:dirt"),
+    ((4, 6, 10), (4, 6, 10), "minecraft:dirt"),
+    ((3, 8, 11), (3, 8, 11), "minecraft:dirt"),
+    ((3, 3, 11), (4, 3, 11), "minecraft:air"),
+    ((3, 5, 11), (3, 5, 11), "minecraft:air"),
+    ((4, 4, 10), (4, 4, 10), "minecraft:air"),
+    ((4, 6, 11), (4, 6, 11), "minecraft:air"),
+    ((5, 5, 11), (5, 5, 11), "minecraft:air"),
+    ((6, 3, 11), (6, 5, 11), "minecraft:air"),
+    ((6, 3, 12), (6, 3, 12), "minecraft:air"),
+    ((7, 4, 11), (7, 4, 11), "minecraft:air"),
+    ((4, 6, 14), (4, 6, 15), "minecraft:air"),
+    ((4, 7, 14), (4, 7, 14), "minecraft:air"),
+    ((4, 7, 6), (4, 8, 6), "minecraft:air"),
+)
+
+HOUSING_FINGERPRINT = (
+    ((2, 4, 5), "chest"),
+    ((3, 4, 5), "chest"),
+    ((14, 13, 5), "blackstone_stairs"),
+    ((14, 14, 6), "blackstone_stairs"),
+)
+
+HOUSING_ROTATIONS = (
+    (0, 90, (-1, 0, 18), 180),
+    (90, 180, (-18, 0, -1), -90),
+    (180, 270, (1, 0, -18), 0),
+    (270, 0, (18, 0, 1), 90),
+)
+
 
 def _rot(pos, deg):
     x, y, z = pos
@@ -95,6 +129,7 @@ def build_duos_bastion_fort_commands():
         "scoreboard players set ~64 db 64",
         "scoreboard players set ~-1 db -1",
         "scoreboard players set $$found db 0",
+        "scoreboard players set $$btype db -1",
         "scoreboard players set $$rot db -1",
     ]
 
@@ -287,8 +322,8 @@ def build_duos_bastion_fort_commands():
         "execute if score $$found db matches 1 run scoreboard players operation FC db /= ~16 db",
     ]
 
-    cmds.append("execute if score $$found db matches 1 at @e[tag=DM] run forceload add ~-32 ~-32 ~31 ~31")
-    _wait_box_loaded(cmds, "DM", -32, -32, 31, 31, extra_cond="if score $$found db matches 1")
+    cmds.append("execute if score $$found db matches 1 at @e[tag=DM] run forceload add ~-48 ~-48 ~47 ~47")
+    _wait_box_loaded(cmds, "DM", -48, -48, 47, 47, extra_cond="if score $$found db matches 1")
 
     for rot_idx, (bdeg, _, _, wb_rel, _, _, _, _) in enumerate(STABLES_ROTATIONS):
         checks = []
@@ -296,61 +331,94 @@ def build_duos_bastion_fort_commands():
             rx, ry, rz = _rot(lp, bdeg)
             ox, oy, oz = wb_rel[0] + rx, wb_rel[1] + ry, wb_rel[2] + rz
             checks.append(f"if block ~{ox} ~{oy} ~{oz} {blk}")
-        cmds.append(
-            f"execute if score $$found db matches 1 at @e[tag=DM] {' '.join(checks)} run scoreboard players set $$rot db {rot_idx}"
-        )
+        cond = " ".join(checks)
+        cmds.append(f"execute if score $$found db matches 1 at @e[tag=DM] {cond} run scoreboard players set $$rot db {rot_idx}")
+        cmds.append(f"execute if score $$found db matches 1 at @e[tag=DM] {cond} run scoreboard players set $$btype db 1")
 
-    cmds.append("execute if score $$rot db matches 0..3 at @e[tag=DM] run forceload add ~-48 ~-48 ~47 ~47")
-    _wait_box_loaded(cmds, "DM", -48, -48, 47, 47, extra_cond="if score $$rot db matches 0..3")
+    for rot_idx, (_, wb_deg, wb_rel, _) in enumerate(HOUSING_ROTATIONS):
+        checks = []
+        for lp, blk in HOUSING_FINGERPRINT:
+            rx, ry, rz = _rot(lp, wb_deg)
+            ox, oy, oz = wb_rel[0] + rx, wb_rel[1] + ry, wb_rel[2] + rz
+            checks.append(f"if block ~{ox} ~{oy} ~{oz} {blk}")
+        cond = " ".join(checks)
+        cmds.append(f"execute if score $$found db matches 1 if score $$btype db matches -1 at @e[tag=DM] {cond} run scoreboard players set $$rot db {rot_idx}")
+        cmds.append(f"execute if score $$found db matches 1 if score $$btype db matches -1 at @e[tag=DM] {cond} run scoreboard players set $$btype db 2")
 
     for rot_idx, (_, _, _, _, lw_rel, rw_rel, _, _) in enumerate(STABLES_ROTATIONS):
         for rel in (lw_rel, rw_rel):
             cmds.append(
-                f"execute if score $$rot db matches {rot_idx} at @e[tag=DM] run summon armor_stand ~{rel[0]} ~{rel[1]} ~{rel[2]} {{Tags:[DGAP],Marker:1b,Invisible:1b}}"
+                f"execute if score $$btype db matches 1 if score $$rot db matches {rot_idx} at @e[tag=DM] run summon armor_stand ~{rel[0]} ~{rel[1]} ~{rel[2]} {{Tags:[DGAP],Marker:1b,Invisible:1b}}"
             )
 
     cmds += [
         "tag @e[tag=DGAP,sort=random,limit=1] add DSPAWN",
         "kill @e[tag=DGAP,tag=!DSPAWN]",
-        "execute if score $$rot db matches 0..3 at @e[tag=DSPAWN] run setblock ~ ~-1 ~ air",
+        "execute if score $$btype db matches 1 at @e[tag=DSPAWN] run setblock ~ ~-1 ~ air",
     ]
     for rot_idx, (_, _, sw_rot_name, _, _, _, _, _) in enumerate(STABLES_ROTATIONS):
         cmds.append(
-            f'execute if score $$rot db matches {rot_idx} at @e[tag=DSPAWN] run setblock ~ ~-2 ~ structure_block{{mode:"LOAD",name:"minecraft:bastion/hoglin_stable/walls/side_wall_1",rotation:"{sw_rot_name}",posY:2,ignoreEntities:1b}}'
+            f'execute if score $$btype db matches 1 if score $$rot db matches {rot_idx} at @e[tag=DSPAWN] run setblock ~ ~-2 ~ structure_block{{mode:"LOAD",name:"minecraft:bastion/hoglin_stable/walls/side_wall_1",rotation:"{sw_rot_name}",posY:2,ignoreEntities:1b}}'
         )
     cmds += [
-        "execute if score $$rot db matches 0..3 at @e[tag=DSPAWN] run setblock ~ ~-1 ~ redstone_block",
-        "execute if score $$rot db matches 0..3 run data merge storage pk {H:1}",
-        "execute if score $$rot db matches 0..3 at @e[tag=DSPAWN] run setblock ~ ~-1 ~ blackstone",
-        "execute if score $$rot db matches 0..3 at @e[tag=DSPAWN] run setblock ~ ~-2 ~ blackstone",
+        "execute if score $$btype db matches 1 at @e[tag=DSPAWN] run setblock ~ ~-1 ~ redstone_block",
+        "execute if score $$btype db matches 1 run data merge storage pk {H:1}",
+        "execute if score $$btype db matches 1 at @e[tag=DSPAWN] run setblock ~ ~-1 ~ blackstone",
+        "execute if score $$btype db matches 1 at @e[tag=DSPAWN] run setblock ~ ~-2 ~ blackstone",
     ]
 
     for rot_idx, (_, sw_deg, _, _, _, _, jbox, lead_yaw) in enumerate(STABLES_ROTATIONS):
         x1, y1, z1, x2, y2, z2 = jbox
         cmds.append(
-            f"execute if score $$rot db matches {rot_idx} at @e[tag=DSPAWN] run fill ~{x1} ~{y1} ~{z1} ~{x2} ~{y2} ~{z2} polished_blackstone_bricks replace jigsaw"
+            f"execute if score $$btype db matches 1 if score $$rot db matches {rot_idx} at @e[tag=DSPAWN] run fill ~{x1} ~{y1} ~{z1} ~{x2} ~{y2} ~{z2} polished_blackstone_bricks replace jigsaw"
         )
         for lp, bid in GOOD_GAP_EDITS:
             rx, ry, rz = _rot(lp, sw_deg)
             short_bid = bid.replace("minecraft:", "")
             cmds.append(
-                f"execute if score $$rot db matches {rot_idx} at @e[tag=DSPAWN] run setblock ~{rx} ~{ry} ~{rz} {short_bid}"
+                f"execute if score $$btype db matches 1 if score $$rot db matches {rot_idx} at @e[tag=DSPAWN] run setblock ~{rx} ~{ry} ~{rz} {short_bid}"
             )
         sx, sy, sz = _rot(SPAWN_LOCAL, sw_deg)
         tx, ty, tz = f"{sx + 0.5:g}", sy + 1, f"{sz + 0.5:g}"
         cmds.append(
-            f"execute if score $$rot db matches {rot_idx} at @e[tag=DSPAWN] run tp @a[tag=DL] ~{tx} ~{ty} ~{tz} {lead_yaw} 0"
+            f"execute if score $$btype db matches 1 if score $$rot db matches {rot_idx} at @e[tag=DSPAWN] run tp @a[tag=DL] ~{tx} ~{ty} ~{tz} {lead_yaw} 0"
         )
         cmds.append(
-            f"execute if score $$rot db matches {rot_idx} at @e[tag=DSPAWN] run tp @a[tag=DW] ~{tx} ~{ty} ~{tz} {lead_yaw} 0"
+            f"execute if score $$btype db matches 1 if score $$rot db matches {rot_idx} at @e[tag=DSPAWN] run tp @a[tag=DW] ~{tx} ~{ty} ~{tz} {lead_yaw} 0"
+        )
+
+    for rot_idx, (_, wb_deg, wb_rel, lead_yaw) in enumerate(HOUSING_ROTATIONS):
+        cmds.append(
+            f"execute if score $$btype db matches 2 if score $$rot db matches {rot_idx} at @e[tag=DM] run summon armor_stand ~{wb_rel[0]} ~{wb_rel[1]} ~{wb_rel[2]} {{Tags:[DHWB],Marker:1b,Invisible:1b}}"
+        )
+        for p1, p2, bid in HOUSING_EDITS:
+            short_bid = bid.replace("minecraft:", "")
+            r1 = _rot(p1, wb_deg)
+            if p1 == p2:
+                cmds.append(
+                    f"execute if score $$btype db matches 2 if score $$rot db matches {rot_idx} at @e[tag=DHWB] run setblock ~{r1[0]} ~{r1[1]} ~{r1[2]} {short_bid}"
+                )
+            else:
+                r2 = _rot(p2, wb_deg)
+                cmds.append(
+                    f"execute if score $$btype db matches 2 if score $$rot db matches {rot_idx} at @e[tag=DHWB] run fill ~{r1[0]} ~{r1[1]} ~{r1[2]} ~{r2[0]} ~{r2[1]} ~{r2[2]} {short_bid}"
+                )
+        sx, sy, sz = _rot(HOUSING_SPAWN_LOCAL, wb_deg)
+        tx, ty, tz = f"{sx + 0.5:g}", sy + 1, f"{sz + 0.5:g}"
+        cmds.append(
+            f"execute if score $$btype db matches 2 if score $$rot db matches {rot_idx} at @e[tag=DHWB] run tp @a[tag=DL] ~{tx} ~{ty} ~{tz} {lead_yaw} 0"
+        )
+        cmds.append(
+            f"execute if score $$btype db matches 2 if score $$rot db matches {rot_idx} at @e[tag=DHWB] run tp @a[tag=DW] ~{tx} ~{ty} ~{tz} {lead_yaw} 0"
         )
 
     cmds += [
-        'execute if score $$rot db matches 0..3 run tellraw @a [{"text":"[Duos] ","color":"gold"},{"text":"Stables: ","color":"green"},{"score":{"name":"BX","objective":"db"}}," ",{"score":{"name":"BZ","objective":"db"}}]',
-        "execute if score $$found db matches 1 if score $$rot db matches -1 at @e[tag=DM] run fill ~-1 ~25 ~-1 ~1 ~25 ~1 blackstone",
-        "execute if score $$found db matches 1 if score $$rot db matches -1 at @e[tag=DM] run fill ~-1 ~26 ~-1 ~1 ~28 ~1 air",
-        "execute if score $$found db matches 1 if score $$rot db matches -1 at @e[tag=DM] run tp @a ~.5 ~26 ~.5",
-        'execute if score $$found db matches 1 if score $$rot db matches -1 run tellraw @a [{"text":"[Duos] ","color":"gold"},{"text":"Non-stables: ","color":"yellow"},{"score":{"name":"BX","objective":"db"}}," ",{"score":{"name":"BZ","objective":"db"}}]',
+        'execute if score $$btype db matches 1 run tellraw @a [{"text":"[Duos] ","color":"gold"},{"text":"Stables: ","color":"green"},{"score":{"name":"BX","objective":"db"}}," ",{"score":{"name":"BZ","objective":"db"}}]',
+        'execute if score $$btype db matches 2 run tellraw @a [{"text":"[Duos] ","color":"gold"},{"text":"Housing: ","color":"green"},{"score":{"name":"BX","objective":"db"}}," ",{"score":{"name":"BZ","objective":"db"}}]',
+        "execute if score $$found db matches 1 if score $$btype db matches -1 at @e[tag=DM] run fill ~-1 ~25 ~-1 ~1 ~25 ~1 blackstone",
+        "execute if score $$found db matches 1 if score $$btype db matches -1 at @e[tag=DM] run fill ~-1 ~26 ~-1 ~1 ~28 ~1 air",
+        "execute if score $$found db matches 1 if score $$btype db matches -1 at @e[tag=DM] run tp @a ~.5 ~26 ~.5",
+        'execute if score $$found db matches 1 if score $$btype db matches -1 run tellraw @a [{"text":"[Duos] ","color":"gold"},{"text":"Other bastion: ","color":"yellow"},{"score":{"name":"BX","objective":"db"}}," ",{"score":{"name":"BZ","objective":"db"}}]',
         'execute if score $$found db matches 1 run tellraw @a [{"text":"Fort: ","color":"aqua"},{"score":{"name":"FX","objective":"db"}}," ",{"score":{"name":"FZ","objective":"db"}}," (",{"score":{"name":"FC","objective":"db"}},"c)"]',
         "effect clear @a resistance",
         'execute if data storage pk {T:["minecraft:grass_block"]} run gamemode creative @a',
@@ -360,6 +428,7 @@ def build_duos_bastion_fort_commands():
         "kill @e[tag=DM]",
         "kill @e[tag=DGAP]",
         "kill @e[tag=DSPAWN]",
+        "kill @e[tag=DHWB]",
         "execute in the_nether run forceload remove all",
         "scoreboard objectives remove db",
         "scoreboard objectives remove dbx",
