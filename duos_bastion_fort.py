@@ -1,6 +1,22 @@
 """Build the Duos Bastion-Fort preset barrel and AUTO command script."""
+import math
+
 import duos_blind as db
 import mpk
+
+
+def _build_probe_rings():
+    by_radius = {}
+    for rx in range(-3, 3):
+        for rz in range(-3, 3):
+            cx, cz = 432 * rx + 216, 432 * rz + 216
+            radius = int(round(math.hypot(cx, cz)))
+            yaw = round(math.degrees(math.atan2(-cx, cz)), 2)
+            by_radius.setdefault(radius, []).append(yaw)
+    return tuple((r, tuple(yaws)) for r, yaws in sorted(by_radius.items()))
+
+
+PROBE_RINGS = _build_probe_rings()
 
 
 GOOD_GAP_EDITS = (
@@ -18,8 +34,8 @@ SPAWN_LOCAL = (6, 6, 6)
 WALL_BASE_FINGERPRINT = (
     ((12, 4, 13), "chest"),
     ((12, 12, 3), "blackstone_stairs"),
+    ((13, 12, 3), "blackstone_stairs"),
     ((13, 13, 4), "blackstone_stairs"),
-    ((14, 14, 5), "blackstone_stairs"),
 )
 
 STABLES_ROTATIONS = (
@@ -234,6 +250,8 @@ def build_duos_bastion_fort_commands():
         "scoreboard objectives add db dummy",
         "scoreboard objectives add dbx dummy",
         "scoreboard objectives add dbz dummy",
+        "scoreboard objectives add dfx dummy",
+        "scoreboard objectives add dfz dummy",
         "scoreboard objectives add dbs dummy",
         "scoreboard players set ~16 db 16",
         "scoreboard players set ~32 db 32",
@@ -245,10 +263,10 @@ def build_duos_bastion_fort_commands():
         "scoreboard players set $$rot db -1",
     ]
 
-    _append_locate_variants(cmds, "lb1", "DF", "positioned ^ ^ ^240", "positioned ^ ^ ^240", 32, "bastion_remnant")
-    _append_locate_variants(cmds, "lb2", "DF", "positioned ^ ^ ^640", "positioned ^ ^ ^640", 32, "bastion_remnant")
+    for r_idx, (radius, _) in enumerate(PROBE_RINGS):
+        _append_locate_variants(cmds, f"lb{r_idx}", "DF", f"positioned ^ ^ ^{radius}", f"positioned ^ ^ ^{radius}", 32, "bastion_remnant")
+        _append_locate_variants(cmds, f"lf{r_idx}", "DF", f"positioned ^ ^ ^{radius}", f"positioned ^ ^ ^{radius}", 32, "fortress")
     _append_locate_variants(cmds, "lbm", "DM", "", "positioned ~8 ~ ~8", 16, "bastion_remnant")
-    _append_locate_variants(cmds, "lfm", "DM", "", "positioned ~8 ~ ~8", 16, "fortress")
     _append_locate_variants(cmds, "lff", "DFM", "", "positioned ~8 ~ ~8", 16, "fortress")
 
     cmds += [
@@ -263,32 +281,27 @@ def build_duos_bastion_fort_commands():
         "execute if score $$ld db matches 1 run data modify storage pk I[0] set from storage db J0",
     ]
 
-    for angle in range(0, 360, 45):
-        cmds.append(f"execute in the_nether run summon armor_stand 0 128 0 {{Tags:[DP,DR1],Marker:1b,Invisible:1b,Rotation:[{angle}f,0f]}}")
-    for angle in range(0, 360, 30):
-        cmds.append(f"execute in the_nether run summon armor_stand 0 128 0 {{Tags:[DP,DR2],Marker:1b,Invisible:1b,Rotation:[{angle}f,0f]}}")
+    for r_idx, (_, yaws) in enumerate(PROBE_RINGS):
+        for yaw in yaws:
+            cmds.append(f"execute in the_nether run summon armor_stand 0 128 0 {{Tags:[DP,DR{r_idx}],Marker:1b,Invisible:1b,Rotation:[{yaw}f,0f]}}")
 
     cmds += [
+        "scoreboard players set $$pc db 0",
         "data modify storage db J0 set from storage pk I[0]",
         "tag @e[tag=DP,tag=!DD,limit=1] add DF",
-        "execute if entity @e[tag=DF,tag=DR1] run data modify storage pk I[0] insert 1 from storage db lb1[0]",
-        "execute if entity @e[tag=DF,tag=DR1] run data modify storage pk I[0] insert 1 from storage db lb1[1]",
-        "execute if entity @e[tag=DF,tag=DR1] run data modify storage pk I[0] insert 1 from storage db lb1[2]",
-        "execute if entity @e[tag=DF,tag=DR1] run data modify storage pk I[0] insert 1 from storage db lb1[3]",
-        "execute if entity @e[tag=DF,tag=DR1] run data modify storage pk I[0] insert 1 from storage db lb1[4]",
-        "execute if entity @e[tag=DF,tag=DR2] run data modify storage pk I[0] insert 1 from storage db lb2[0]",
-        "execute if entity @e[tag=DF,tag=DR2] run data modify storage pk I[0] insert 1 from storage db lb2[1]",
-        "execute if entity @e[tag=DF,tag=DR2] run data modify storage pk I[0] insert 1 from storage db lb2[2]",
-        "execute if entity @e[tag=DF,tag=DR2] run data modify storage pk I[0] insert 1 from storage db lb2[3]",
-        "execute if entity @e[tag=DF,tag=DR2] run data modify storage pk I[0] insert 1 from storage db lb2[4]",
     ]
-    cmds += db._trilat_block(32)
+    for r_idx, (radius, _) in enumerate(PROBE_RINGS):
+        cmds.append(f"execute as @e[tag=DF,tag=DR{r_idx}] at @s run tp @s ^ ^ ^{radius / 1000:.3f}")
     cmds += [
-        "execute as @e[tag=DF,tag=DR1] at @s run tp @s ^ ^ ^.240",
-        "execute as @e[tag=DF,tag=DR2] at @s run tp @s ^ ^ ^.640",
         "execute as @e[tag=DF] store result score $$px db run data get entity @s Pos[0] 1000",
         "execute as @e[tag=DF] store result score $$pz db run data get entity @s Pos[2] 1000",
-        "execute as @e[tag=DF] run tp @s 0 128 0",
+        "execute as @e[tag=DF] at @s run tp @s 0 128 0",
+    ]
+    for r_idx in range(len(PROBE_RINGS)):
+        for i in range(5):
+            cmds.append(f"execute if entity @e[tag=DF,tag=DR{r_idx}] run data modify storage pk I[0] insert 1 from storage db lb{r_idx}[{i}]")
+    cmds += db._trilat_block(32)
+    cmds += [
         "scoreboard players operation $$bx db = $$px db",
         "scoreboard players operation $$bx db += $$ox db",
         "scoreboard players operation $$bz db = $$pz db",
@@ -299,58 +312,147 @@ def build_duos_bastion_fort_commands():
         "scoreboard players operation $$bx db *= ~16 db",
         "scoreboard players operation $$bz db /= ~16 db",
         "scoreboard players operation $$bz db *= ~16 db",
-        "scoreboard players operation @e[tag=DF] dbx = $$bx db",
-        "scoreboard players operation @e[tag=DF] dbz = $$bz db",
-        "scoreboard players operation $$r2 db = $$bx db",
-        "scoreboard players operation $$r2 db /= ~16 db",
-        "scoreboard players operation $$r2 db *= $$r2 db",
-        "scoreboard players operation $$t db = $$bz db",
-        "scoreboard players operation $$t db /= ~16 db",
-        "scoreboard players operation $$t db *= $$t db",
-        "scoreboard players operation $$r2 db += $$t db",
-        "scoreboard players operation $$sc db = $$r2 db",
         "scoreboard players operation $$lim db = $$D db",
         "scoreboard players add $$lim db 16",
         "scoreboard players operation $$lim db *= ~40 db",
-        "execute if score $$be db > $$lim db run scoreboard players add $$sc db 10000000",
-        "scoreboard players operation @e[tag=DF] dbs = $$sc db",
+        "execute if score $$dE db matches 1.. unless score $$be db > $$lim db run scoreboard players operation @e[tag=DF] dbx = $$bx db",
+        "execute if score $$dE db matches 1.. unless score $$be db > $$lim db run scoreboard players operation @e[tag=DF] dbz = $$bz db",
+        "execute if score $$dE db matches 1.. unless score $$be db > $$lim db run tag @e[tag=DF] add DBH",
+    ]
+    for r_idx in range(len(PROBE_RINGS)):
+        for i in range(5):
+            cmds.append(f"execute if entity @e[tag=DF,tag=DR{r_idx}] run data modify storage pk I[0] insert 1 from storage db lf{r_idx}[{i}]")
+    cmds += db._trilat_block(32)
+    cmds += [
+        "scoreboard players operation $$fx db = $$px db",
+        "scoreboard players operation $$fx db += $$ox db",
+        "scoreboard players operation $$fz db = $$pz db",
+        "scoreboard players operation $$fz db += $$oz db",
+        "execute if score ?O pk matches 0 run scoreboard players add $$fx db 8",
+        "execute if score ?O pk matches 0 run scoreboard players add $$fz db 8",
+        "scoreboard players operation $$fx db /= ~16 db",
+        "scoreboard players operation $$fx db *= ~16 db",
+        "scoreboard players operation $$fz db /= ~16 db",
+        "scoreboard players operation $$fz db *= ~16 db",
+        "scoreboard players operation $$lim db = $$D db",
+        "scoreboard players add $$lim db 16",
+        "scoreboard players operation $$lim db *= ~40 db",
+        "execute if score $$dE db matches 1.. unless score $$be db > $$lim db run scoreboard players operation @e[tag=DF] dfx = $$fx db",
+        "execute if score $$dE db matches 1.. unless score $$be db > $$lim db run scoreboard players operation @e[tag=DF] dfz = $$fz db",
+        "execute if score $$dE db matches 1.. unless score $$be db > $$lim db run tag @e[tag=DF] add DFH",
         "tag @e[tag=DF] add DD",
         "tag @e[tag=DF] remove DF",
+        "scoreboard players add $$pc db 1",
+        "execute if score $$pc db matches 6.. if entity @e[tag=DP,tag=!DD] run data merge storage pk {H:1}",
+        "execute if score $$pc db matches 6.. run scoreboard players set $$pc db 0",
         "execute if entity @e[tag=DP,tag=!DD] run data modify storage pk I[0] set from storage db J0",
+        "data merge storage pk {H:1}",
     ]
 
     cmds += [
         "data modify storage db J0 set from storage pk I[0]",
+        "tag @e[tag=DP,tag=DFH,tag=!DFU,limit=1] add DF",
+        "scoreboard players operation $$FX db = @e[tag=DF,limit=1] dfx",
+        "scoreboard players operation $$FZ db = @e[tag=DF,limit=1] dfz",
+        "tag @e[tag=DF] add DFU",
+        "tag @e[tag=DF] remove DF",
+        "execute as @e[tag=DP,tag=DFH,tag=!DFU] run scoreboard players operation @s db = @s dfx",
+        "execute as @e[tag=DP,tag=DFH,tag=!DFU] run scoreboard players operation @s db -= $$FX db",
+        "execute as @e[tag=DP,tag=DFH,tag=!DFU,scores={db=-32..32}] run tag @s add DDX",
+        "execute as @e[tag=DDX] run scoreboard players operation @s db = @s dfz",
+        "execute as @e[tag=DDX] run scoreboard players operation @s db -= $$FZ db",
+        "tag @e[tag=DDX,scores={db=-32..32}] remove DFH",
+        "tag @e[tag=DDX] remove DDX",
+        "execute if entity @e[tag=DP,tag=DFH,tag=!DFU] run data modify storage pk I[0] set from storage db J0",
+    ]
+
+    cmds += [
+        "data modify storage db J0 set from storage pk I[0]",
+        "scoreboard players set $$hb db 0",
+        "execute if entity @e[tag=DP,tag=DBH] run scoreboard players set $$hb db 1",
+        "execute if score $$hb db matches 1 run tag @e[tag=DP,tag=DBH,limit=1] add DF",
+        "execute if score $$hb db matches 1 run scoreboard players operation $$BX db = @e[tag=DF,limit=1] dbx",
+        "execute if score $$hb db matches 1 run scoreboard players operation $$BZ db = @e[tag=DF,limit=1] dbz",
+        "tag @e[tag=DF] remove DBH",
+        "tag @e[tag=DF] remove DF",
+        "execute if score $$hb db matches 1 as @e[tag=DP,tag=DBH] run scoreboard players operation @s db = @s dbx",
+        "execute if score $$hb db matches 1 as @e[tag=DP,tag=DBH] run scoreboard players operation @s db -= $$BX db",
+        "execute if score $$hb db matches 1 as @e[tag=DP,tag=DBH,scores={db=-32..32}] run tag @s add DDX",
+        "execute if score $$hb db matches 1 as @e[tag=DDX] run scoreboard players operation @s db = @s dbz",
+        "execute if score $$hb db matches 1 as @e[tag=DDX] run scoreboard players operation @s db -= $$BZ db",
+        "tag @e[tag=DDX,scores={db=-32..32}] remove DBH",
+        "tag @e[tag=DDX] remove DDX",
+        "execute if score $$hb db matches 1 run scoreboard players operation $$r2 db = $$BX db",
+        "execute if score $$hb db matches 1 run scoreboard players operation $$r2 db /= ~16 db",
+        "execute if score $$hb db matches 1 run scoreboard players operation $$r2 db *= $$r2 db",
+        "execute if score $$hb db matches 1 run scoreboard players operation $$t db = $$BZ db",
+        "execute if score $$hb db matches 1 run scoreboard players operation $$t db /= ~16 db",
+        "execute if score $$hb db matches 1 run scoreboard players operation $$t db *= $$t db",
+        "execute if score $$hb db matches 1 run scoreboard players operation $$r2 db += $$t db",
+        "execute if score $$hb db matches 1 as @e[tag=DP,tag=DFU] run scoreboard players operation @s db = @s dfx",
+        "execute if score $$hb db matches 1 as @e[tag=DP,tag=DFU] run scoreboard players operation @s db -= $$BX db",
+        "execute if score $$hb db matches 1 as @e[tag=DP,tag=DFU,scores={db=-288..288}] run tag @s add DDX",
+        "execute if score $$hb db matches 1 as @e[tag=DDX] run scoreboard players operation @s db = @s dfz",
+        "execute if score $$hb db matches 1 as @e[tag=DDX] run scoreboard players operation @s db -= $$BZ db",
+        "execute if score $$hb db matches 1 as @e[tag=DDX,scores={db=-288..288}] run tag @s add DM0",
+        "tag @e[tag=DDX] remove DDX",
+        "execute if score $$hb db matches 1 as @e[tag=DM0] run scoreboard players operation @s db = @s dfx",
+        "execute if score $$hb db matches 1 as @e[tag=DM0] run scoreboard players operation @s db -= $$BX db",
+        "execute if score $$hb db matches 1 as @e[tag=DM0] run scoreboard players operation @s db *= @s db",
+        "execute if score $$hb db matches 1 as @e[tag=DM0] run scoreboard players operation @s dbs = @s dfz",
+        "execute if score $$hb db matches 1 as @e[tag=DM0] run scoreboard players operation @s dbs -= $$BZ db",
+        "execute if score $$hb db matches 1 as @e[tag=DM0] run scoreboard players operation @s dbs *= @s dbs",
+        "execute if score $$hb db matches 1 as @e[tag=DM0] run scoreboard players operation @s db += @s dbs",
+        "tag @e[tag=DM0,scores={db=..82944}] add DM1",
+        "tag @e[tag=DM0] remove DM0",
+        "data modify storage db J1 set from storage pk I[0]",
+        "execute if entity @e[tag=DM1] run tag @e[tag=DM1,limit=1] add DF1",
+        "execute if entity @e[tag=DF1] in the_nether run summon armor_stand 0 128 0 {Tags:[DC,DCN],Marker:1b,Invisible:1b}",
+        "execute if entity @e[tag=DF1] run scoreboard players operation @e[tag=DCN] dbx = $$BX db",
+        "execute if entity @e[tag=DF1] run scoreboard players operation @e[tag=DCN] dbz = $$BZ db",
+        "execute if entity @e[tag=DF1] run scoreboard players operation @e[tag=DCN] dfx = @e[tag=DF1,limit=1] dfx",
+        "execute if entity @e[tag=DF1] run scoreboard players operation @e[tag=DCN] dfz = @e[tag=DF1,limit=1] dfz",
+        "execute if entity @e[tag=DF1] run scoreboard players operation @e[tag=DCN] dbs = $$r2 db",
+        "tag @e[tag=DCN] remove DCN",
+        "tag @e[tag=DF1] remove DM1",
+        "tag @e[tag=DF1] remove DF1",
+        "execute if entity @e[tag=DM1] run data modify storage pk I[0] set from storage db J1",
+        "execute if entity @e[tag=DP,tag=DBH] run data modify storage pk I[0] set from storage db J0",
+        "kill @e[tag=DP]",
+        "data merge storage pk {H:1}",
+    ]
+
+    cmds += [
+        "data modify storage db J0 set from storage pk I[0]",
+        "scoreboard players set $$hasc db 0",
+        "scoreboard players set $$near db 0",
+        "scoreboard players set $$sfound db 0",
+        "execute if entity @e[tag=DC] run scoreboard players set $$hasc db 1",
         "scoreboard players set $$min db 2000000000",
-        "execute as @e[tag=DP] run scoreboard players operation $$min db < @s dbs",
-        "execute as @e[tag=DP] if score @s dbs = $$min db run tag @s add DF",
-        "tag @e[tag=DF,limit=1] add DF1",
-        "scoreboard players operation $$BX db = @e[tag=DF1,limit=1] dbx",
-        "scoreboard players operation $$BZ db = @e[tag=DF1,limit=1] dbz",
+        "execute if score $$hasc db matches 1 as @e[tag=DC] run scoreboard players operation $$min db < @s dbs",
+        "execute if score $$hasc db matches 1 as @e[tag=DC] if score @s dbs = $$min db run tag @s add DF",
+        "execute if score $$hasc db matches 1 run tag @e[tag=DF,limit=1] add DF1",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$BX db = @e[tag=DF1,limit=1] dbx",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$BZ db = @e[tag=DF1,limit=1] dbz",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$FX db = @e[tag=DF1,limit=1] dfx",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$FZ db = @e[tag=DF1,limit=1] dfz",
         "kill @e[tag=DF1]",
         "tag @e[tag=DF] remove DF",
-        "execute as @e[tag=DP] run scoreboard players operation @s db = @s dbx",
-        "execute as @e[tag=DP] run scoreboard players operation @s db -= $$BX db",
-        "execute as @e[tag=DP,scores={db=-48..48}] run tag @s add DDX",
-        "execute as @e[tag=DDX] run scoreboard players operation @s db = @s dbz",
-        "execute as @e[tag=DDX] run scoreboard players operation @s db -= $$BZ db",
-        "kill @e[tag=DDX,scores={db=-48..48}]",
-        "tag @e[tag=DDX] remove DDX",
         "kill @e[tag=DM]",
         "kill @e[tag=DFM]",
         "kill @e[tag=DS]",
-        "execute in the_nether run summon armor_stand 0 33 0 {Tags:[DM],Marker:1b,Invisible:1b}",
-        "scoreboard players operation $$wx db = $$BX db",
-        "scoreboard players operation $$wz db = $$BZ db",
+        "execute if score $$hasc db matches 1 in the_nether run summon armor_stand 0 32 0 {Tags:[DM],Marker:1b,Invisible:1b}",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$wx db = $$BX db",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$wz db = $$BZ db",
         "scoreboard players set $$ref db 0",
     ]
 
-    _walk_entity_steps(cmds, "DM")
+    _walk_entity_steps(cmds, "DM", extra_cond="if score $$hasc db matches 1")
 
     cmds += [
-        "execute if score $$ref db matches ..1 run data modify storage pk I[0] insert 1 from storage db lbm[0]",
+        "execute if score $$hasc db matches 1 if score $$ref db matches ..1 run data modify storage pk I[0] insert 1 from storage db lbm[0]",
         "scoreboard players set $$needr db 0",
-        "execute if score $$ref db matches ..1 if score $$D db matches 1.. run scoreboard players set $$needr db 1",
+        "execute if score $$hasc db matches 1 if score $$ref db matches ..1 if score $$D db matches 1.. run scoreboard players set $$needr db 1",
         "scoreboard players add $$ref db 1",
         "execute if score $$needr db matches 1 run data modify storage pk I[0] insert 1 from storage db lbm[1]",
         "execute if score $$needr db matches 1 run data modify storage pk I[0] insert 1 from storage db lbm[2]",
@@ -359,6 +461,10 @@ def build_duos_bastion_fort_commands():
     ]
     cmds += _guard("if score $$needr db matches 1", db._trilat_block(16))
     cmds += [
+        "execute if score $$needr db matches 1 run scoreboard players operation $$lim db = $$D db",
+        "execute if score $$needr db matches 1 run scoreboard players add $$lim db 16",
+        "execute if score $$needr db matches 1 run scoreboard players operation $$lim db *= ~40 db",
+        "execute if score $$needr db matches 1 if score $$be db > $$lim db run scoreboard players set $$needr db 0",
         "execute if score $$needr db matches 1 run scoreboard players operation $$wx db = $$ox db",
         "execute if score $$needr db matches 1 run scoreboard players operation $$wz db = $$oz db",
         "execute if score $$needr db matches 1 run scoreboard players add $$wx db 8",
@@ -374,44 +480,22 @@ def build_duos_bastion_fort_commands():
     ]
 
     cmds += [
-        "data modify storage pk I[0] insert 1 from storage db lfm[0]",
-        "scoreboard players operation $$fd db = $$D db",
-        "scoreboard players set $$near db 0",
-        "scoreboard players set $$sfound db 0",
-        "execute if score $$fd db matches 1..271 run scoreboard players set $$near db 1",
-        "execute if score $$near db matches 1 run data modify storage pk I[0] insert 1 from storage db lfm[1]",
-        "execute if score $$near db matches 1 run data modify storage pk I[0] insert 1 from storage db lfm[2]",
-        "execute if score $$near db matches 1 run data modify storage pk I[0] insert 1 from storage db lfm[3]",
-        "execute if score $$near db matches 1 run data modify storage pk I[0] insert 1 from storage db lfm[4]",
-    ]
-    cmds += _guard("if score $$near db matches 1", db._trilat_block(16))
-    cmds += [
-        "execute if score $$near db matches 1 store result score BX db run data get entity @e[tag=DM,limit=1] Pos[0] 1",
-        "execute if score $$near db matches 1 store result score BZ db run data get entity @e[tag=DM,limit=1] Pos[2] 1",
-        "execute if score $$near db matches 1 run scoreboard players operation FX db = BX db",
-        "execute if score $$near db matches 1 run scoreboard players operation FX db += $$ox db",
-        "execute if score $$near db matches 1 run scoreboard players operation FZ db = BZ db",
-        "execute if score $$near db matches 1 run scoreboard players operation FZ db += $$oz db",
-        "execute if score $$near db matches 1 run scoreboard players operation FC db = $$fd db",
-        "execute if score $$near db matches 1 run scoreboard players operation FC db /= ~16 db",
-        "execute if score $$near db matches 1 at @e[tag=DM] run summon armor_stand ~ ~95 ~ {Tags:[DFM],Marker:1b,Invisible:1b}",
-        "execute if score $$near db matches 1 run scoreboard players operation $$wx db = $$ox db",
-        "execute if score $$near db matches 1 run scoreboard players operation $$wz db = $$oz db",
-        "execute if score $$near db matches 1 run scoreboard players add $$wx db 8",
-        "execute if score $$near db matches 1 run scoreboard players add $$wz db 8",
-        "execute if score $$near db matches 1 run scoreboard players operation $$wx db /= ~16 db",
-        "execute if score $$near db matches 1 run scoreboard players operation $$wx db *= ~16 db",
-        "execute if score $$near db matches 1 run scoreboard players operation $$wz db /= ~16 db",
-        "execute if score $$near db matches 1 run scoreboard players operation $$wz db *= ~16 db",
+        "execute if score $$hasc db matches 1 store result score BX db run data get entity @e[tag=DM,limit=1] Pos[0] 1",
+        "execute if score $$hasc db matches 1 store result score BZ db run data get entity @e[tag=DM,limit=1] Pos[2] 1",
+        "execute if score $$hasc db matches 1 at @e[tag=DM] run summon armor_stand ~ ~96 ~ {Tags:[DFM],Marker:1b,Invisible:1b}",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$wx db = $$FX db",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$wx db -= BX db",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$wz db = $$FZ db",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$wz db -= BZ db",
         "scoreboard players set $$fref db 0",
     ]
 
-    _walk_entity_steps(cmds, "DFM", extra_cond="if score $$near db matches 1")
+    _walk_entity_steps(cmds, "DFM", extra_cond="if score $$hasc db matches 1")
 
     cmds += [
-        "execute if score $$near db matches 1 if score $$fref db matches 0 run data modify storage pk I[0] insert 1 from storage db lff[0]",
+        "execute if score $$hasc db matches 1 if score $$fref db matches 0 run data modify storage pk I[0] insert 1 from storage db lff[0]",
         "scoreboard players set $$needr db 0",
-        "execute if score $$near db matches 1 if score $$fref db matches 0 if score $$D db matches 17.. run scoreboard players set $$needr db 1",
+        "execute if score $$hasc db matches 1 if score $$fref db matches 0 if score $$D db matches 1.. run scoreboard players set $$needr db 1",
         "scoreboard players set $$fref db 1",
         "execute if score $$needr db matches 1 run data modify storage pk I[0] insert 1 from storage db lff[1]",
         "execute if score $$needr db matches 1 run data modify storage pk I[0] insert 1 from storage db lff[2]",
@@ -420,6 +504,10 @@ def build_duos_bastion_fort_commands():
     ]
     cmds += _guard("if score $$needr db matches 1", db._trilat_block(16))
     cmds += [
+        "execute if score $$needr db matches 1 run scoreboard players operation $$lim db = $$D db",
+        "execute if score $$needr db matches 1 run scoreboard players add $$lim db 16",
+        "execute if score $$needr db matches 1 run scoreboard players operation $$lim db *= ~40 db",
+        "execute if score $$needr db matches 1 if score $$be db > $$lim db run scoreboard players set $$needr db 0",
         "execute if score $$needr db matches 1 run scoreboard players operation $$wx db = $$ox db",
         "execute if score $$needr db matches 1 run scoreboard players operation $$wz db = $$oz db",
         "execute if score $$needr db matches 1 run scoreboard players add $$wx db 8",
@@ -433,6 +521,25 @@ def build_duos_bastion_fort_commands():
         "execute if score $$needr db matches 1 unless score $$wz db matches 0 run scoreboard players set $$jm db 1",
         "execute if score $$jm db matches 1 run data modify storage pk I[0] set from storage db J1",
     ]
+
+    cmds += [
+        "execute if score $$hasc db matches 1 store result score FX db run data get entity @e[tag=DFM,limit=1] Pos[0] 1",
+        "execute if score $$hasc db matches 1 store result score FZ db run data get entity @e[tag=DFM,limit=1] Pos[2] 1",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$dx db = FX db",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$dx db -= BX db",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$dz db = FZ db",
+        "execute if score $$hasc db matches 1 run scoreboard players operation $$dz db -= BZ db",
+        "scoreboard players set $$d2 db 2000000000",
+        "execute if score $$hasc db matches 1 if score $$dx db matches -271..271 if score $$dz db matches -271..271 run scoreboard players operation $$d2 db = $$dx db",
+        "execute if score $$hasc db matches 1 if score $$dx db matches -271..271 if score $$dz db matches -271..271 run scoreboard players operation $$d2 db *= $$dx db",
+        "execute if score $$hasc db matches 1 if score $$dx db matches -271..271 if score $$dz db matches -271..271 run scoreboard players operation $$t db = $$dz db",
+        "execute if score $$hasc db matches 1 if score $$dx db matches -271..271 if score $$dz db matches -271..271 run scoreboard players operation $$t db *= $$dz db",
+        "execute if score $$hasc db matches 1 if score $$dx db matches -271..271 if score $$dz db matches -271..271 run scoreboard players operation $$d2 db += $$t db",
+        "execute if score $$hasc db matches 1 if score $$d2 db matches ..73983 run scoreboard players set $$near db 1",
+        "scoreboard players set FC db 0",
+    ]
+    for c in range(1, 17):
+        cmds.append(f"execute if score $$near db matches 1 if score $$d2 db matches {c * c * 256}.. run scoreboard players set FC db {c}")
 
     cmds += [
         "execute if score $$near db matches 1 at @e[tag=DFM] run forceload add ~-16 ~-16 ~15 ~15",
@@ -538,12 +645,12 @@ def build_duos_bastion_fort_commands():
         "execute if score $$found db matches 0 if score ?A pk matches 0 in the_nether unless blocks 0 0 0 0 0 0 0 0 0 all run scoreboard players set $$ld db 1",
         "execute if score $$ld db matches 1 run data merge storage pk {H:1}",
         "execute if score $$ld db matches 1 run data modify storage pk I[0] set from storage db J2",
-        "execute if score $$found db matches 0 if entity @e[tag=DP] run data merge storage pk {H:1}",
-        "execute if score $$found db matches 0 if entity @e[tag=DP] run data modify storage pk I[0] set from storage db J0",
+        "execute if score $$found db matches 0 if entity @e[tag=DC] run data merge storage pk {H:1}",
+        "execute if score $$found db matches 0 if entity @e[tag=DC] run data modify storage pk I[0] set from storage db J0",
     ]
 
     cmds += [
-        "kill @e[tag=DP]",
+        "kill @e[tag=DC]",
         "kill @e[tag=DFM]",
         'execute if score $$found db matches 0 run tellraw @a [{"text":"[Duos Bastion-Fort] ","color":"gold","bold":true},{"text":"No bastion + fortress pair within 17 chunks found!","color":"red"}]',
     ]
@@ -746,15 +853,21 @@ def build_duos_bastion_fort_commands():
         "kill @e[tag=DHWB]",
         "kill @e[tag=DTW]",
         "kill @e[tag=DBR]",
+        "kill @e[tag=DC]",
+        "kill @e[tag=DP]",
         "execute in the_nether run forceload remove all",
         "scoreboard objectives remove db",
         "scoreboard objectives remove dbx",
         "scoreboard objectives remove dbz",
+        "scoreboard objectives remove dfx",
+        "scoreboard objectives remove dfz",
         "scoreboard objectives remove dbs",
-        "data remove storage db lb1",
-        "data remove storage db lb2",
+    ]
+    for r_idx in range(len(PROBE_RINGS)):
+        cmds.append(f"data remove storage db lb{r_idx}")
+        cmds.append(f"data remove storage db lf{r_idx}")
+    cmds += [
         "data remove storage db lbm",
-        "data remove storage db lfm",
         "data remove storage db lff",
         "data remove storage db J0",
         "data remove storage db J1",
