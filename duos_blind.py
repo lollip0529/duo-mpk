@@ -771,7 +771,7 @@ def build_duos_blind_barrel():
         _make_item(3, "minecraft:cooked_cod", 3),
         _make_item(4, "minecraft:nether_bricks", 32),
         _make_item(5, "minecraft:cobblestone", 16),
-        _make_item(6, "minecraft:bucket", 1),
+        _make_item(6, "minecraft:lava_bucket", 1),
     ]
 
     barrel_items = [
