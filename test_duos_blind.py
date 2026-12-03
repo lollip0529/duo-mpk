@@ -40,23 +40,22 @@ class TestDuosBlind(unittest.TestCase):
         self.assertEqual(duos_blind.write_nbt(root_name, root), raw)
 
         hb0 = duos_blind.compound_get(root, '0')[1][1]
-        # Existing slots preserved
-        self.assertEqual(duos_blind.compound_get(duos_blind.compound_get(duos_blind.compound_get(hb0[0], 'tag'), 'display'), 'Name')[1], '{"text":"Nether Enter"}')
-        self.assertEqual(duos_blind.compound_get(duos_blind.compound_get(duos_blind.compound_get(hb0[5], 'tag'), 'display'), 'Name')[1], '{"text":"End Enter"}')
-        self.assertEqual(duos_blind.compound_get(duos_blind.compound_get(duos_blind.compound_get(hb0[7], 'tag'), 'display'), 'Name')[1], '{"text":"Extras"}')
+        # Slot 0 is Duos Blind, slot 1 is Duos End, slots 2-7 are empty, slot 8 is MPK
+        for empty_slot in range(2, 8):
+            self.assertEqual(duos_blind.compound_get(hb0[empty_slot], 'id')[1], 'minecraft:air')
 
-        # Slot 6 is Duos Blind barrel
-        barrel = hb0[6]
-        self.assertEqual(duos_blind.compound_get(barrel, 'id')[1], 'minecraft:barrel')
-        btag = duos_blind.compound_get(barrel, 'tag')
-        self.assertEqual(duos_blind.compound_get(duos_blind.compound_get(btag, 'display'), 'Name')[1], '{"text":"Duos Blind"}')
-        items = duos_blind.compound_get(duos_blind.compound_get(btag, 'BlockEntityTag'), 'Items')[1][1]
-        self.assertEqual(len(items), 8)
-        names = [
-            duos_blind.compound_get(duos_blind.compound_get(duos_blind.compound_get(it, 'tag'), 'display'), 'Name')[1]
-            for it in items[:4]
-        ]
-        self.assertEqual(names, ['{"text":"Lead"}', '{"text":"Lead"}', '{"text":"Wing"}', '{"text":"Wing"}'])
+        for slot_idx, expected_name in ((0, '{"text":"Duos Blind"}'), (1, '{"text":"Duos End"}')):
+            barrel = hb0[slot_idx]
+            self.assertEqual(duos_blind.compound_get(barrel, 'id')[1], 'minecraft:barrel')
+            btag = duos_blind.compound_get(barrel, 'tag')
+            self.assertEqual(duos_blind.compound_get(duos_blind.compound_get(btag, 'display'), 'Name')[1], expected_name)
+            items = duos_blind.compound_get(duos_blind.compound_get(btag, 'BlockEntityTag'), 'Items')[1][1]
+            self.assertEqual(len(items), 8)
+            names = [
+                duos_blind.compound_get(duos_blind.compound_get(duos_blind.compound_get(it, 'tag'), 'display'), 'Name')[1]
+                for it in items[:4]
+            ]
+            self.assertEqual(names, ['{"text":"Lead"}', '{"text":"Lead"}', '{"text":"Wing"}', '{"text":"Wing"}'])
 
         # Slot 8 command block matches mpk.py
         mpk_cmd = duos_blind.compound_get(duos_blind.compound_get(duos_blind.compound_get(hb0[8], 'tag'), 'BlockEntityTag'), 'Command')[1]
@@ -282,7 +281,7 @@ class TestDuosBlind(unittest.TestCase):
         with open(path, 'rb') as f:
             _, root = duos_blind.read_nbt(f.read())
         hb0 = duos_blind.compound_get(root, '0')[1][1]
-        barrel_py = nbt_to_py(hb0[6])
+        barrel_py = nbt_to_py(hb0[0])
 
         w = World(
             forts=[(-208, 176), (32, -32)],
@@ -318,6 +317,56 @@ class TestDuosBlind(unittest.TestCase):
         self._assert_portal_and_players(w, [p_lead, p_wing], (-185, 70, 205))
         self.assertNotIn('DL', p_lead.tags)
         self.assertNotIn('DW', p_wing.tags)
+
+    def test_end_to_end_duos_end_barrel(self):
+        def nbt_to_py(node):
+            t, v = node
+            if t == duos_blind.TAG_COMPOUND:
+                return {k: nbt_to_py(val) for k, val in v}
+            if t == duos_blind.TAG_LIST:
+                return [nbt_to_py(x) for x in v[1]]
+            return v
+
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'hotbar.nbt')
+        with open(path, 'rb') as f:
+            _, root = duos_blind.read_nbt(f.read())
+        hb0 = duos_blind.compound_get(root, '0')[1][1]
+        barrel_py = nbt_to_py(hb0[1])
+
+        w = World()
+        _load_spu_programs(w)
+        w.add_forceload('overworld', 0, 0)
+        p_lead = Entity('player', 'overworld', 1.0, 64.0, 1.0, name='AnyHost')
+        p_wing = Entity('player', 'overworld', 2.0, 64.0, 2.0, name='AnyJoiner')
+        w.entities.extend([p_lead, p_wing])
+        w.entities.append(Entity('item', 'overworld', 5.0, 64.0, 1.0, nbt={'Item': barrel_py}))
+
+        main_seqs = parse_snbt_list(mpk.MAIN_PROGRAM)
+        seq0 = [c for c in main_seqs[0] if not any(c.startswith(p) for p in ('data modify storage pg', 'execute at @e[tag=V]', 'execute at @e[tag=C]', 'kill @e[tag=C]', 'execute store success score ?'))]
+        w.storage['pk']['I'] = [seq0] + main_seqs[1:5] + [main_seqs[12], main_seqs[13], main_seqs[14]]
+        w.run_spu()
+
+        def total_count(inv, item_id):
+            return sum(it['Count'] for it in inv if it['id'] == item_id)
+
+        # Lead keeps zero-cycle kit and exact hotbar slot 0
+        self.assertEqual(p_lead.inventory[0]['id'], 'minecraft:iron_axe')
+        self.assertGreaterEqual(total_count(p_lead.inventory, 'minecraft:crying_obsidian'), 48)
+        self.assertGreaterEqual(total_count(p_lead.inventory, 'minecraft:glowstone_dust'), 48)
+        self.assertGreaterEqual(total_count(p_lead.inventory, 'minecraft:string'), 48)
+        self.assertGreaterEqual(total_count(p_lead.inventory, 'minecraft:ender_pearl'), 6)
+        # Wing gets pearl-to-middle + stack-up (soul sand & gravel) + boat-down kit
+        self.assertEqual(p_wing.inventory[3]['id'], 'minecraft:oak_boat')
+        self.assertGreaterEqual(total_count(p_wing.inventory, 'minecraft:soul_sand'), 64)
+        self.assertGreaterEqual(total_count(p_wing.inventory, 'minecraft:gravel'), 64)
+        self.assertGreaterEqual(total_count(p_wing.inventory, 'minecraft:ender_pearl'), 6)
+        # Both Lead and Wing enter the End in survival, temporary end_portal cleaned up
+        self.assertEqual(p_lead.dim, 'the_end')
+        self.assertEqual(p_wing.dim, 'the_end')
+        self.assertEqual(p_lead.gamemode, 'survival')
+        self.assertEqual(p_wing.gamemode, 'survival')
+        self.assertEqual(w.get_block('overworld', 1, 64, 1), 'minecraft:air')
+        self.assertEqual([e for e in w.entities if e.alive and e.etype == 'armor_stand'], [])
 
     def test_forces_overworld_surface_from_cave_exit(self):
         forts = [(208, 128)]

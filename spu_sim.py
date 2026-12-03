@@ -92,8 +92,8 @@ class World:
         self.forts = list(forts or [])
         self.blocks, self.block_nbt, self.entities, self.scores = {}, {}, [], {}
         self.storage = {'pk': {}, 'pg': {'~': {}}, 'db': {}}
-        self.forceloaded = {'overworld': set(), 'the_nether': set()}
-        self.chunk_load_tick = {'overworld': {}, 'the_nether': {}}
+        self.forceloaded = {'overworld': set(), 'the_nether': set(), 'the_end': set()}
+        self.chunk_load_tick = {'overworld': {}, 'the_nether': {}, 'the_end': {}}
         self.version, self.async_chunks, self.lava_ocean = version, async_chunks, lava_ocean
         self.overworld_surface_y, self.overworld_ocean, self.cave_exit_y = overworld_surface_y, overworld_ocean, cave_exit_y
         self.tick, self.messages = 0, []
@@ -417,7 +417,9 @@ class World:
                         p.inventory.append(copy.deepcopy(it.nbt['Item']))
                         it.alive = False
             blk = self.get_block(p.dim, p.x, p.y, p.z)
-            if blk == 'minecraft:nether_portal':
+            if blk == 'minecraft:end_portal':
+                p.dim, p.x, p.y, p.z = 'the_end', 100.5, 49.0, 0.5
+            elif blk == 'minecraft:nether_portal':
                 if p.portal_cooldown == 0 and p.gamemode == 'creative':
                     if p.dim == 'the_nether':
                         p.dim = 'overworld'
