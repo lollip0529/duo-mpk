@@ -113,6 +113,6 @@ The MPK's supported **trigger items** and the corresponding actions are describe
 Hotbar 1 slot 7 includes a **Duos Blind** barrel for `doogile` and `bbiddd`:
 
 - Contains separate Chest + White Shulker Box inventories named `doogile` and `bbiddd`. Any Chest or Shulker Box named `doogile` or `bbiddd` (either renamed in an anvil or saved via `CTRL + pick-block`) is delivered only to that player.
-- Locates a valid Nether Fortress blaze spawner (preferring fortresses in the first stronghold ring, radius 160-352 in Nether coords), builds and lights a safe Nether portal nearby without touching the spawner, sends `bbiddd` through to the Overworld, and places `doogile` in the Nether next to the portal facing the spawner.
+- Locates a valid Nether Fortress blaze spawner (preferring fortresses in the first stronghold ring, radius 160-352 in Nether coords), builds and lights a safe Nether portal nearby without touching the spawner, sends `bbiddd` through and forces their Overworld exit onto the surface, and places `doogile` in the Nether next to the portal facing the spawner.
 - Regenerate `give-mpk.txt` and `hotbar.nbt` from source with `python duos_blind.py`, and run verification tests with `python -m unittest test_duos_blind.py -v`.
 
