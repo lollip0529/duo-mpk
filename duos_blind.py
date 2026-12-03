@@ -719,6 +719,7 @@ def build_duos_blind_barrel():
         _make_item(12, "minecraft:cooked_cod", 2),
         _make_item(13, "minecraft:crossbow", 1, damage=0),
         _make_item(14, "minecraft:arrow", 24),
+        _make_item(15, "minecraft:oak_log", 14),
     ]
 
     bbiddd_hotbar = [
